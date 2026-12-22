@@ -9,7 +9,9 @@
 #include "domain/User.h"
 #include "services/AccountService.h"
 #include "support/FakeAdminRepositories.h"
+#include "support/FakeCatalogRepositories.h"
 #include "support/FakeRepositories.h"
+#include "support/TemporaryDirectory.h"
 
 namespace {
 
@@ -33,13 +35,20 @@ constexpr const char* VALID_PASSWORD = "correct horse battery staple";
 struct AccountFixture {
     AccountFixture()
         : hasher(PasswordHashingSettings{2, 64U * 1024U * 1024U}),
-          service(users, accounts, administrators, hasher) {
+          service(users,
+                  accounts,
+                  administrators,
+                  hasher,
+                  launcher::services::MediaReclaimer{media, pictures}) {
         accounts.users = &users;
     }
 
     FakeUserRepository users;
     FakeAccountRepository accounts;
     FakeAdminUserRepository administrators;
+    launcher::testing::FakeMediaRepository media;
+    launcher::testing::TemporaryDirectory mediaRoot{"launcher-account-media"};
+    launcher::storage::MediaStore pictures{mediaRoot.path()};
     Argon2idPasswordHasher hasher;
     AccountService service;
 

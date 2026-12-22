@@ -30,11 +30,13 @@ constexpr const char* NO_SUCH_SESSION = "this session no longer belongs to an ac
 AccountService::AccountService(const repositories::IUserRepository& users,
                                const repositories::IAccountRepository& accounts,
                                const repositories::IAdminUserRepository& administrators,
-                               const IPasswordHasher& passwordHasher)
+                               const IPasswordHasher& passwordHasher,
+                               MediaReclaimer pictures)
     : users_(users),
       accounts_(accounts),
       administrators_(administrators),
-      passwordHasher_(passwordHasher) {}
+      passwordHasher_(passwordHasher),
+      pictures_(std::move(pictures)) {}
 
 drogon::Task<VoidResult> AccountService::erase(domain::Actor actor,
                                                EraseAccountCommand command) const {
@@ -90,10 +92,12 @@ drogon::Task<VoidResult> AccountService::erase(domain::Actor actor,
     audit.entityType = entities::USER;
     audit.entityId = user->id;
 
-    const bool erased = co_await accounts_.erase(user->id, std::move(identity), std::move(audit));
-    if (!erased) {
+    const auto erased = co_await accounts_.erase(user->id, std::move(identity), std::move(audit));
+    if (!erased.has_value()) {
         co_return VoidResult::failure(ErrorCode::Unauthenticated, NO_SUCH_SESSION);
     }
+
+    co_await pictures_.reclaim(erased->avatarStorageKey);
 
     // The id and nothing else: this line outlives the account, and an address in it would put
     // back exactly what the request was asking to remove.

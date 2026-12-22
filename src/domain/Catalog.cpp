@@ -43,6 +43,10 @@ const char* toString(GameVisibility value) {
     return "draft";
 }
 
+const char* toString(GameCategory value) {
+    return value == GameCategory::Other ? "other" : "game";
+}
+
 const char* toString(BuildStage value) {
     switch (value) {
     case BuildStage::Demo:
@@ -102,6 +106,16 @@ std::optional<GameVisibility> parseGameVisibility(std::string_view value) {
     }
     if (value == "public") {
         return GameVisibility::Public;
+    }
+    return std::nullopt;
+}
+
+std::optional<GameCategory> parseGameCategory(std::string_view value) {
+    if (value == "game") {
+        return GameCategory::Game;
+    }
+    if (value == "other") {
+        return GameCategory::Other;
     }
     return std::nullopt;
 }

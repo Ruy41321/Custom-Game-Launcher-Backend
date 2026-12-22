@@ -70,4 +70,8 @@ inline constexpr const char* PATCH_NOTE_BODY_TOO_LONG = "patch_note_body_too_lon
 inline constexpr const char* ALT_TEXT_TOO_LONG = "alt_text_too_long";
 inline constexpr const char* ALT_TEXT_INVALID = "alt_text_invalid";
 
+// A publisher's public profile.
+inline constexpr const char* BIO_TOO_LONG = "bio_too_long";
+inline constexpr const char* BIO_INVALID = "bio_invalid";
+
 } // namespace launcher::domain::rules

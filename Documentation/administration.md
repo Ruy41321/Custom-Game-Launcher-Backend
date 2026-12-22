@@ -90,12 +90,14 @@ PATCH  /admin/api/users/{userId}          {uploadQuotaBytes?, active?}
 PUT    /admin/api/users/{userId}/roles/{roleKey}
 DELETE /admin/api/users/{userId}/roles/{roleKey}
 POST   /admin/api/users/{userId}/temporary-password
+GET    /admin/api/users/{userId}/profile
+DELETE /admin/api/users/{userId}/profile
 GET    /admin/api/roles
 ```
 
 | Action | Permission |
 |---|---|
-| List, read, quota, activate/deactivate | `admin.users.manage` |
+| List, read, quota, activate/deactivate, public profile | `admin.users.manage` |
 | Grant and revoke roles, list roles | `admin.roles.manage` |
 | Audit trail, download analytics | `admin.settings.manage` |
 
@@ -115,6 +117,9 @@ A few behaviours that are decisions rather than accidents:
 - **Granting a role twice succeeds** and records nothing the second time. The end state is what
   was asked for either way, and failing would make retrying a lost response dangerous for no
   reason.
+- **Removing a public profile takes the description and the picture together** and leaves the
+  account and its products alone. It is recorded as `user.profile.cleared`; doing it twice succeeds
+  and records nothing the second time. The removed text is not kept in the trail.
 - **A malformed user id is a 404**, not a 500. Without the guard the value reaches a `$n::uuid`
   comparison and PostgreSQL raises.
 - **The password hash is never selected**, so no field added to the response later can leak it.

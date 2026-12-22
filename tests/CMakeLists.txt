@@ -28,6 +28,7 @@ add_executable(launcher_unit_tests
     unit/MediaStoreTest.cpp
     unit/MediaServiceTest.cpp
     unit/CatalogServiceTest.cpp
+    unit/PublisherTest.cpp
     unit/UploadServiceTest.cpp
     unit/DeltaTest.cpp
     unit/DownloadUrlSignerTest.cpp
@@ -76,6 +77,7 @@ add_executable(launcher_integration_tests
     integration/AccountErasureEndpointTest.cpp
     integration/CatalogEndpointTest.cpp
     integration/MediaEndpointTest.cpp
+    integration/PublisherEndpointTest.cpp
     integration/UploadEndpointTest.cpp
     integration/AndroidBuildEndpointTest.cpp
     integration/DownloadEndpointTest.cpp

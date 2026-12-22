@@ -8,6 +8,7 @@
 #include "app/JsonBody.h"
 #include "common/Error.h"
 #include "controllers/admin/AdminJson.h"
+#include "controllers/v1/CatalogJson.h"
 
 namespace launcher::controllers::admin {
 namespace {
@@ -115,6 +116,34 @@ drogon::Task<> AdminUserController::setTemporaryPassword(
     response["temporaryPassword"] = issued.password;
 
     callback(jsonResponse(request, response));
+    co_return;
+}
+
+drogon::Task<>
+AdminUserController::profile(drogon::HttpRequestPtr request,
+                             std::function<void(const drogon::HttpResponsePtr&)> callback,
+                             std::string userId) {
+    auto found = co_await app::AppContext::instance().publisherService().inspect(actorOf(request),
+                                                                                 std::move(userId));
+    if (!found.ok()) {
+        fail(found.error());
+    }
+
+    callback(jsonResponse(request, v1::publisherToJson(found.value())));
+    co_return;
+}
+
+drogon::Task<>
+AdminUserController::clearProfile(drogon::HttpRequestPtr request,
+                                  std::function<void(const drogon::HttpResponsePtr&)> callback,
+                                  std::string userId) {
+    auto cleared = co_await app::AppContext::instance().publisherService().clear(actorOf(request),
+                                                                                 std::move(userId));
+    if (!cleared.ok()) {
+        fail(cleared.error());
+    }
+
+    callback(v1::noContentResponse(request));
     co_return;
 }
 

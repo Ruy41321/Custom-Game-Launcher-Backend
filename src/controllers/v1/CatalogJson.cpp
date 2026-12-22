@@ -74,6 +74,7 @@ Json::Value gameToJson(const domain::Game& game) {
     json["description"] = game.description;
     json["releaseDate"] = game.releaseDate;
     json["visibility"] = domain::toString(game.visibility);
+    json["category"] = domain::toString(game.category);
     json["createdAt"] = game.createdAt;
     json["updatedAt"] = game.updatedAt;
     // Empty rather than absent when there is no cover: a client that reads the field either
@@ -92,6 +93,17 @@ Json::Value gameToJson(const domain::Game& game) {
         platforms.append(domain::toString(platform));
     }
     json["platforms"] = platforms;
+    return json;
+}
+
+Json::Value publisherToJson(const domain::PublisherProfile& profile) {
+    Json::Value json;
+    json["id"] = profile.id;
+    json["displayName"] = profile.displayName;
+    json["bio"] = profile.bio;
+    json["avatarUrl"] = mediaUrlFor(profile.avatarStorageKey);
+    json["gameCount"] = static_cast<Json::Int64>(profile.gameCount);
+    json["otherCount"] = static_cast<Json::Int64>(profile.otherCount);
     return json;
 }
 
@@ -223,7 +235,8 @@ Json::Value gamePageToJson(const repositories::GamePage& page, int limit, int of
     return json;
 }
 
-repositories::GameQuery gameQueryOf(const drogon::HttpRequestPtr& request) {
+repositories::GameQuery gameQueryOf(const drogon::HttpRequestPtr& request,
+                                    std::optional<domain::GameCategory> whenUnasked) {
     repositories::GameQuery query;
     query.search = request->getParameter("search");
 
@@ -241,6 +254,15 @@ repositories::GameQuery gameQueryOf(const drogon::HttpRequestPtr& request) {
         if (!query.platform.has_value()) {
             throw common::ApiException(common::ErrorCode::InvalidInput,
                                        "platform must be one of: windows, linux, macos, android");
+        }
+    }
+
+    query.category = whenUnasked;
+    if (const auto category = request->getParameter("category"); !category.empty()) {
+        query.category = domain::parseGameCategory(category);
+        if (!query.category.has_value() && category != "all") {
+            throw common::ApiException(common::ErrorCode::InvalidInput,
+                                       "category must be one of: game, other, all");
         }
     }
 

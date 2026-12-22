@@ -49,6 +49,7 @@ T optionalEnum(
 }
 
 constexpr const char* VISIBILITY_VALUES = "draft, unlisted, public";
+constexpr const char* CATEGORY_VALUES = "game, other";
 constexpr const char* STAGE_VALUES = "demo, alpha, beta, release";
 constexpr const char* PLATFORM_VALUES = "windows, linux, macos, android";
 constexpr const char* ARCHITECTURE_VALUES = "x64, arm64";
@@ -64,7 +65,9 @@ bool acceptsAndroid(const drogon::HttpRequestPtr& request) {
 drogon::Task<>
 GameController::explore(drogon::HttpRequestPtr request,
                         std::function<void(const drogon::HttpResponsePtr&)> callback) {
-    const auto query = gameQueryOf(request);
+    // The default is here and not in the client, so that launchers already installed keep showing
+    // games only.
+    const auto query = gameQueryOf(request, domain::GameCategory::Game);
 
     auto page = co_await catalog().explore(actorOf(request), query);
     if (!page.ok()) {
@@ -105,6 +108,8 @@ GameController::createGame(drogon::HttpRequestPtr request,
                                                               domain::parseGameVisibility,
                                                               VISIBILITY_VALUES,
                                                               domain::GameVisibility::Draft);
+    command.category = optionalEnum<domain::GameCategory>(
+        body, "category", domain::parseGameCategory, CATEGORY_VALUES, domain::GameCategory::Game);
 
     auto created = co_await catalog().createGame(actorOf(request), std::move(command));
     if (!created.ok()) {
@@ -153,6 +158,10 @@ GameController::updateGame(drogon::HttpRequestPtr request,
     if (body.isMember("visibility")) {
         changes.visibility = requireEnum<domain::GameVisibility>(
             body, "visibility", domain::parseGameVisibility, VISIBILITY_VALUES);
+    }
+    if (body.isMember("category")) {
+        changes.category = requireEnum<domain::GameCategory>(
+            body, "category", domain::parseGameCategory, CATEGORY_VALUES);
     }
 
     auto updated =

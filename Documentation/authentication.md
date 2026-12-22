@@ -236,6 +236,7 @@ anonymous row, which is the whole point.
 | Every pending verification and password-reset link | Patch notes, now written by "Deleted account" |
 | The library (`user_games`) | Audit entries, whose actor is that anonymous row |
 | The `user_id` on `download_events`, set to null | The `download_events` rows themselves, so the deployment's totals do not move |
+| The public description and picture, file included | |
 | | `blobs.uploaded_by_user_id`, so the collector still knows whose quota to refund |
 | | Open `upload_sessions`, which the sweeper expires on its timer — deleting the rows here would strand their staging files with nothing left to find them |
 

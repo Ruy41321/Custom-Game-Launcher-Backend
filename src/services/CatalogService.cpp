@@ -100,6 +100,7 @@ drogon::Task<Result<Game>> CatalogService::createGame(Actor actor,
     game.description = command.description;
     game.releaseDate = domain::trim(command.releaseDate);
     game.visibility = command.visibility;
+    game.category = command.category;
     game.publisherUserId = actor.userId;
     game.slug = domain::trim(command.slug);
 

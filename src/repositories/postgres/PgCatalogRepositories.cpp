@@ -17,7 +17,7 @@ constexpr const char* GAME_COLUMNS = R"(
     g.id, g.slug, g.title, g.summary, g.description, g.publisher_user_id,
     u.display_name AS publisher_display_name,
     COALESCE(to_char(g.release_date, 'YYYY-MM-DD'), '') AS release_date,
-    g.visibility::text AS visibility,
+    g.visibility::text AS visibility, g.category::text AS category,
     to_char(g.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
     to_char(g.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
     -- A correlated subquery rather than a join, so that every existing query picks the cover
@@ -154,6 +154,8 @@ domain::Game mapGame(const drogon::orm::Row& row) {
     game.releaseDate = row["release_date"].as<std::string>();
     game.visibility = domain::parseGameVisibility(row["visibility"].as<std::string>())
                           .value_or(domain::GameVisibility::Draft);
+    game.category = domain::parseGameCategory(row["category"].as<std::string>())
+                        .value_or(domain::GameCategory::Game);
     game.createdAt = row["created_at"].as<std::string>();
     game.updatedAt = row["updated_at"].as<std::string>();
     game.coverStorageKey = row["cover_storage_key"].as<std::string>();
@@ -254,8 +256,10 @@ drogon::Task<Result<domain::Game>> PgGameRepository::create(domain::NewGame game
         std::string(R"(
             WITH inserted AS (
                 INSERT INTO games
-                    (slug, title, summary, description, publisher_user_id, release_date, visibility)
-                VALUES ($1, $2, $3, $4, $5::uuid, NULLIF($6, '')::date, $7::game_visibility)
+                    (slug, title, summary, description, publisher_user_id, release_date, visibility,
+                     category)
+                VALUES ($1, $2, $3, $4, $5::uuid, NULLIF($6, '')::date, $7::game_visibility,
+                        $8::game_category)
                 ON CONFLICT (slug) DO NOTHING
                 RETURNING *
             )
@@ -267,7 +271,8 @@ drogon::Task<Result<domain::Game>> PgGameRepository::create(domain::NewGame game
         game.description,
         game.publisherUserId,
         game.releaseDate,
-        std::string(domain::toString(game.visibility)));
+        std::string(domain::toString(game.visibility)),
+        std::string(domain::toString(game.category)));
 
     if (rows.empty()) {
         co_return Result<domain::Game>::failure(ErrorCode::Conflict,
@@ -282,6 +287,10 @@ PgGameRepository::update(std::string id, domain::GameUpdate changes) const {
     if (changes.visibility.has_value()) {
         visibility = domain::toString(*changes.visibility);
     }
+    std::optional<std::string> category;
+    if (changes.category.has_value()) {
+        category = domain::toString(*changes.category);
+    }
 
     const auto rows = co_await database_->execSqlCoro(
         std::string(R"(
@@ -293,7 +302,8 @@ PgGameRepository::update(std::string id, domain::GameUpdate changes) const {
                     release_date = CASE WHEN $5::text IS NULL THEN release_date
                                         WHEN $5 = '' THEN NULL
                                         ELSE $5::date END,
-                    visibility = COALESCE($6::game_visibility, visibility)
+                    visibility = COALESCE($6::game_visibility, visibility),
+                    category = COALESCE($7::game_category, category)
                 WHERE id = $1::uuid
                 RETURNING *
             )
@@ -304,7 +314,8 @@ PgGameRepository::update(std::string id, domain::GameUpdate changes) const {
         changes.summary,
         changes.description,
         changes.releaseDate,
-        visibility);
+        visibility,
+        category);
 
     if (rows.empty()) {
         co_return std::nullopt;
@@ -323,6 +334,7 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
                 SELECT 1 FROM builds b JOIN game_versions v ON v.id = b.game_version_id
                 WHERE v.game_id = g.id AND v.published_at IS NOT NULL
                   AND b.status = 'ready' AND b.platform = $4::build_platform))
+          AND ($5::text IS NULL OR g.category = $5::game_category)
     )";
 
     const std::optional<std::string> publisher =
@@ -333,15 +345,20 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
     if (query.platform.has_value()) {
         platform = domain::toString(*query.platform);
     }
+    std::optional<std::string> category;
+    if (query.category.has_value()) {
+        category = domain::toString(*query.category);
+    }
 
     const auto rows = co_await database_->execSqlCoro(
         std::string("SELECT ") + GAME_COLUMNS +
             " FROM games g JOIN users u ON u.id = g.publisher_user_id " + FILTER +
-            orderByFor(query.sort) + " LIMIT $5 OFFSET $6",
+            orderByFor(query.sort) + " LIMIT $6 OFFSET $7",
         query.includeUnpublished,
         publisher,
         search,
         platform,
+        category,
         number(query.limit),
         number(query.offset));
 
@@ -353,7 +370,8 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
         query.includeUnpublished,
         publisher,
         search,
-        platform);
+        platform,
+        category);
 
     GamePage page;
     page.total = totals.empty() ? 0 : totals[0]["total"].as<int64_t>();
@@ -894,7 +912,9 @@ drogon::Task<int> PgMediaRepository::countForGame(std::string gameId,
 
 drogon::Task<bool> PgMediaRepository::isStorageKeyReferenced(std::string storageKey) const {
     const auto rows = co_await database_->execSqlCoro(
-        "SELECT 1 FROM game_media WHERE storage_key = $1 LIMIT 1", storageKey);
+        "SELECT 1 FROM game_media WHERE storage_key = $1 "
+        "UNION ALL SELECT 1 FROM publisher_profiles WHERE avatar_storage_key = $1 LIMIT 1",
+        storageKey);
 
     co_return !rows.empty();
 }

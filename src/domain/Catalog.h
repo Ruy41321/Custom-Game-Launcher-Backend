@@ -18,18 +18,22 @@ namespace launcher::domain {
 /// the same lowercase string in all three places — database, API and client — so there is
 /// exactly one spelling to agree on.
 enum class GameVisibility { Draft, Unlisted, Public };
+/// What a product is. Explore shows games unless asked for more.
+enum class GameCategory { Game, Other };
 enum class BuildStage { Demo, Alpha, Beta, Release };
 enum class BuildPlatform { Windows, Linux, MacOS, Android };
 enum class BuildArchitecture { X64, Arm64 };
 enum class BuildStatus { Uploading, Ready, Failed };
 
 const char* toString(GameVisibility value);
+const char* toString(GameCategory value);
 const char* toString(BuildStage value);
 const char* toString(BuildPlatform value);
 const char* toString(BuildArchitecture value);
 const char* toString(BuildStatus value);
 
 std::optional<GameVisibility> parseGameVisibility(std::string_view value);
+std::optional<GameCategory> parseGameCategory(std::string_view value);
 std::optional<BuildStage> parseBuildStage(std::string_view value);
 std::optional<BuildPlatform> parseBuildPlatform(std::string_view value);
 std::optional<BuildArchitecture> parseBuildArchitecture(std::string_view value);
@@ -68,6 +72,7 @@ struct Game {
     std::string publisherDisplayName;
     std::string releaseDate; ///< `YYYY-MM-DD`, empty when the publisher has not set one
     GameVisibility visibility{GameVisibility::Draft};
+    GameCategory category{GameCategory::Game};
     std::string createdAt;
     std::string updatedAt;
     /// Storage key of the cover image, empty when the publisher has not uploaded one. Carried
@@ -87,6 +92,7 @@ struct NewGame {
     std::string publisherUserId;
     std::string releaseDate;
     GameVisibility visibility{GameVisibility::Draft};
+    GameCategory category{GameCategory::Game};
 };
 
 /// A partial update. An absent field is left untouched; this is what lets the API expose
@@ -97,8 +103,11 @@ struct GameUpdate {
     std::optional<std::string> description;
     std::optional<std::string> releaseDate; ///< empty string clears the date
     std::optional<GameVisibility> visibility;
+    std::optional<GameCategory> category;
 
-    bool empty() const { return !title && !summary && !description && !releaseDate && !visibility; }
+    bool empty() const {
+        return !title && !summary && !description && !releaseDate && !visibility && !category;
+    }
 };
 
 /// May see that a game exists. A draft is visible only to its publisher and to an operator,

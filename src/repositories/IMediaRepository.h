@@ -42,8 +42,9 @@ class IMediaRepository {
 
     virtual drogon::Task<int> countForGame(std::string gameId, domain::MediaKind kind) const = 0;
 
-    /// Whether any row still points at a file. A storage key is shared by every game whose
-    /// artwork hashes the same, so deleting a row is not the same as deleting a file.
+    /// Whether anything still points at a file: a game's artwork or a publisher's picture. A
+    /// storage key is shared by everything that hashes the same, so deleting a row is not the same
+    /// as deleting a file.
     virtual drogon::Task<bool> isStorageKeyReferenced(std::string storageKey) const = 0;
 };
 

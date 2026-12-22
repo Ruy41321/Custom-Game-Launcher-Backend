@@ -155,11 +155,15 @@ class FakeAccountRepository : public repositories::IAccountRepository {
     /// nothing — the half the audit rule is really about.
     bool refuse{false};
 
-    drogon::Task<bool> erase(std::string userId,
-                             repositories::ErasedIdentity identity,
-                             domain::NewAuditEntry audit) const override {
+    /// The picture the account had, as the statement would report it.
+    std::string avatarStorageKey;
+
+    drogon::Task<std::optional<repositories::ErasedAccount>>
+    erase(std::string userId,
+          repositories::ErasedIdentity identity,
+          domain::NewAuditEntry audit) const override {
         if (refuse || users == nullptr) {
-            co_return false;
+            co_return std::nullopt;
         }
 
         for (auto& user : users->users) {
@@ -174,9 +178,9 @@ class FakeAccountRepository : public repositories::IAccountRepository {
 
             const_cast<std::vector<std::string>&>(reasons).push_back(identity.reason);
             const_cast<std::vector<domain::NewAuditEntry>&>(recorded).push_back(std::move(audit));
-            co_return true;
+            co_return repositories::ErasedAccount{avatarStorageKey};
         }
-        co_return false;
+        co_return std::nullopt;
     }
 };
 

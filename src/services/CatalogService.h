@@ -25,6 +25,7 @@ struct CreateGameCommand {
     std::string description;
     std::string releaseDate;
     domain::GameVisibility visibility{domain::GameVisibility::Draft};
+    domain::GameCategory category{domain::GameCategory::Game};
 };
 
 struct CreateVersionCommand {

@@ -214,6 +214,7 @@ class FakeGameRepository : public repositories::IGameRepository {
         created.publisherDisplayName = "Publisher";
         created.releaseDate = candidate.releaseDate;
         created.visibility = candidate.visibility;
+        created.category = candidate.category;
         games.push_back(created);
         co_return common::Result<domain::Game>::success(created);
     }
@@ -239,6 +240,9 @@ class FakeGameRepository : public repositories::IGameRepository {
             if (changes.visibility) {
                 game.visibility = *changes.visibility;
             }
+            if (changes.category) {
+                game.category = *changes.category;
+            }
             co_return game;
         }
         co_return std::nullopt;
@@ -256,6 +260,9 @@ class FakeGameRepository : public repositories::IGameRepository {
             if (query.platform.has_value() &&
                 std::find(game.platforms.begin(), game.platforms.end(), *query.platform) ==
                     game.platforms.end()) {
+                continue;
+            }
+            if (query.category.has_value() && game.category != *query.category) {
                 continue;
             }
             if (!query.search.empty() && game.title.find(query.search) == std::string::npos) {

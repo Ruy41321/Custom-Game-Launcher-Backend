@@ -35,6 +35,8 @@ struct GameQuery {
     /// Restricts the result to games with a finished build for this platform under a published
     /// version. Absent means every game.
     std::optional<domain::BuildPlatform> platform;
+    /// Absent means every category.
+    std::optional<domain::GameCategory> category;
 };
 
 struct GamePage {

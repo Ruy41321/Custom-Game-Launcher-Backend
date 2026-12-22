@@ -5,6 +5,7 @@
 #include "domain/LauncherRelease.h"
 #include "domain/Manifest.h"
 #include "domain/Media.h"
+#include "domain/Publisher.h"
 #include "launcher/Version.h"
 #include "repositories/IGameRepository.h"
 #include "repositories/IPatchNoteRepository.h"
@@ -82,7 +83,19 @@ Json::Value capabilitiesDocument(const AppConfig& config) {
     catalog["maxPageSize"] = repositories::MAX_GAME_PAGE_SIZE;
     catalog["defaultPageSize"] = repositories::DEFAULT_GAME_PAGE_SIZE;
     catalog["maxPatchNotePageSize"] = repositories::MAX_PATCH_NOTE_PAGE_SIZE;
+    // A client that finds no categories here must not offer the choice: the server would ignore
+    // the field and publish a tool as a game.
+    Json::Value categories(Json::arrayValue);
+    for (const auto category : {domain::GameCategory::Game, domain::GameCategory::Other}) {
+        categories.append(domain::toString(category));
+    }
+    catalog["categories"] = categories;
     json["catalog"] = catalog;
+
+    // Present means the `/publishers` routes exist.
+    Json::Value publishers;
+    publishers["maxBioLength"] = static_cast<Json::Int64>(domain::MAX_BIO_LENGTH);
+    json["publishers"] = publishers;
 
     Json::Value crashReports;
     // Whether sending them is worth attempting at all. A launcher that reads false here stops

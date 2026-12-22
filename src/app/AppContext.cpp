@@ -8,6 +8,7 @@
 #include "repositories/postgres/PgCrashReportRepository.h"
 #include "repositories/postgres/PgDownloadRepositories.h"
 #include "repositories/postgres/PgLauncherReleaseRepository.h"
+#include "repositories/postgres/PgPublisherRepository.h"
 #include "repositories/postgres/PgRepositories.h"
 #include "repositories/postgres/PgUploadRepositories.h"
 #include "services/DisabledMailSender.h"
@@ -76,6 +77,7 @@ void AppContext::initialize(AppConfig config,
     library_ = std::make_unique<repositories::postgres::PgLibraryRepository>(database_);
     media_ = std::make_unique<repositories::postgres::PgMediaRepository>(database_);
     patchNotes_ = std::make_unique<repositories::postgres::PgPatchNoteRepository>(database_);
+    publishers_ = std::make_unique<repositories::postgres::PgPublisherRepository>(database_);
     adminUsers_ = std::make_unique<repositories::postgres::PgAdminUserRepository>(database_);
     analytics_ = std::make_unique<repositories::postgres::PgAnalyticsRepository>(database_);
     audit_ = std::make_unique<repositories::postgres::PgAuditRepository>(database_);
@@ -116,7 +118,7 @@ void AppContext::initialize(AppConfig config,
                                                            *mailSender_,
                                                            std::move(authSettings));
 
-    // One reclaimer, copied into both services that delete artwork, so the "ask before removing
+    // One reclaimer, copied into every service that deletes a picture, so the "ask before removing
     // a shared file" rule has exactly one implementation.
     const services::MediaReclaimer artworkReclaimer{
         *media_, storage::MediaStore{std::filesystem::path{config_.media.root}}};
@@ -125,10 +127,17 @@ void AppContext::initialize(AppConfig config,
     // the erasing statement carries its own audit entry, which registration has no business
     // carrying — the same split D36 makes for the administrative surface.
     accountService_ = std::make_unique<services::AccountService>(
-        *users_, *accounts_, *adminUsers_, *passwordHasher_);
+        *users_, *accounts_, *adminUsers_, *passwordHasher_, artworkReclaimer);
 
     catalogService_ = std::make_unique<services::CatalogService>(
         *games_, *gameVersions_, *builds_, *library_, *media_, artworkReclaimer);
+
+    publisherService_ = std::make_unique<services::PublisherService>(
+        *publishers_,
+        *games_,
+        storage::MediaStore{std::filesystem::path{config_.media.root}},
+        artworkReclaimer,
+        config_.media.maxBytes);
 
     patchNoteService_ =
         std::make_unique<services::PatchNoteService>(*games_, *gameVersions_, *patchNotes_);
@@ -257,6 +266,11 @@ const services::AdminUserService& AppContext::adminUserService() const {
     return *adminUserService_;
 }
 
+const services::PublisherService& AppContext::publisherService() const {
+    requireInitialized();
+    return *publisherService_;
+}
+
 const services::PatchNoteService& AppContext::patchNoteService() const {
     requireInitialized();
     return *patchNoteService_;
@@ -318,6 +332,7 @@ void AppContext::reset() {
     retentionService_.reset();
     downloadService_.reset();
     uploadService_.reset();
+    publisherService_.reset();
     patchNoteService_.reset();
     mediaService_.reset();
     analyticsService_.reset();
@@ -336,6 +351,7 @@ void AppContext::reset() {
     audit_.reset();
     analytics_.reset();
     adminUsers_.reset();
+    publishers_.reset();
     patchNotes_.reset();
     media_.reset();
     library_.reset();

@@ -25,6 +25,8 @@ inline constexpr const char* ROLE_REVOKED = "user.role.revoked";
 /// readable afterwards because the account is anonymised rather than deleted — an audit trail
 /// that vanished with the person would be exactly the trail nobody could rely on.
 inline constexpr const char* USER_ERASED = "user.erased";
+/// An operator removed a publisher's description and picture.
+inline constexpr const char* USER_PROFILE_CLEARED = "user.profile.cleared";
 } // namespace auditActions
 
 namespace auditEntities {
