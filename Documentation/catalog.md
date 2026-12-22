@@ -39,6 +39,7 @@ can stay human-readable without the client having to say which form it holds.
 |---|---|---|
 | `search` | – | Case-insensitive substring of the title, backed by the trigram index |
 | `sort` | `releaseDate` | `releaseDate`, `title` or `recent`; an unknown value falls back to the default rather than failing, so a newer client cannot break an older server |
+| `platform` | – | Only games with a finished build for it under a published version. An unknown name is a 422: ignoring it would answer "everything" to somebody who asked for less |
 | `page` | 1 | 1-based, because that is what a UI shows; the repository works in offsets |
 | `pageSize` | 20 | Clamped to 100 |
 
@@ -46,6 +47,16 @@ The response is `{ "items": [...], "total": N, "limit": L, "offset": O }`. The t
 a second `count(*)` rather than a `count(*) OVER ()` window: the window function reports zero
 for a page past the end of the result, which is exactly when the client needs the real total to
 compute its page count.
+
+Each game carries `platforms`, the platforms of its finished builds under a published version, so
+a list can say "PC only" without asking for every game's detail.
+
+### `GET /games/{idOrSlug}?platforms=`
+
+A client lists the platform names it can read, `?platforms=windows,linux,android`. Without
+`android` in that list, Android builds are left out of the answer. Launchers up to 0.1.0 reject
+the whole document when a build names a platform they do not know, so a single Android build
+would otherwise make a game impossible to open on every PC already installed.
 
 ## Visibility
 
@@ -80,8 +91,8 @@ else sees the released ones.
 | `releaseDate` | ISO `YYYY-MM-DD`, a real calendar date, 1970–9999; empty clears it |
 | `semver` | `1`, `1.2` or `1.2.3`; no leading zeros, components at most 999 999 |
 | `stage` | `demo`, `alpha`, `beta`, `release` |
-| `platform` | `windows`, `linux`, `macos` |
-| `architecture` | `x64`, `arm64` |
+| `platform` | `windows`, `linux`, `macos`, `android` |
+| `architecture` | `x64`, `arm64`; an Android build must be `arm64` |
 | build `name` | at most 100 characters after trimming; optional, and empty stays valid |
 
 Dates are validated in C++ rather than left to PostgreSQL so that a typo is a 422 naming the

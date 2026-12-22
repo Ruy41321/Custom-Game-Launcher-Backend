@@ -22,6 +22,7 @@ add_executable(launcher_unit_tests
     unit/ClientAddressTest.cpp
     unit/SecurityHeadersTest.cpp
     unit/CatalogDomainTest.cpp
+    unit/AndroidBuildTest.cpp
     unit/BlobStoreTest.cpp
     unit/MediaDomainTest.cpp
     unit/MediaStoreTest.cpp
@@ -76,6 +77,7 @@ add_executable(launcher_integration_tests
     integration/CatalogEndpointTest.cpp
     integration/MediaEndpointTest.cpp
     integration/UploadEndpointTest.cpp
+    integration/AndroidBuildEndpointTest.cpp
     integration/DownloadEndpointTest.cpp
     integration/RetentionEndpointTest.cpp
     integration/PatchNoteEndpointTest.cpp
@@ -104,5 +106,7 @@ target_compile_definitions(launcher_integration_tests
     PRIVATE LAUNCHER_MIGRATIONS_DIR="${CMAKE_SOURCE_DIR}/migrations")
 
 gtest_discover_tests(launcher_integration_tests
-    PROPERTIES LABELS integration
+    # The lock is the harness's fixed port: `ctest --parallel` may overlap these with unit tests
+    # but never with each other.
+    PROPERTIES LABELS integration RESOURCE_LOCK integration-port
     DISCOVERY_TIMEOUT 30)

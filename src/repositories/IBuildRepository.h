@@ -21,6 +21,9 @@ struct FinalizedManifest {
     std::string defaultLaunchArgs;
     std::string manifestSha256;
     int64_t totalSizeBytes{0};
+    /// Set for an Android build. Written in the same statement that makes the build ready, so
+    /// there is never a ready Android build without them.
+    std::optional<domain::AndroidPackage> android;
 };
 
 class IBuildRepository {
@@ -47,9 +50,18 @@ class IBuildRepository {
     ///
     /// Nullopt when the build was not still `uploading`, which is how a second, concurrent
     /// finalize is rejected: the update matches no row and the file insert, gated on it,
-    /// never runs.
+    /// never runs. Also nullopt when an Android package was claimed by another game between the
+    /// service's check and this statement.
     virtual drogon::Task<std::optional<domain::Build>>
     finalize(std::string buildId, FinalizedManifest manifest) const = 0;
+
+    /// The finished Android builds of a game, with the version each belongs to.
+    virtual drogon::Task<std::vector<domain::AndroidRelease>>
+    androidReleasesFor(std::string gameId) const = 0;
+
+    /// The game whose builds use a package, or nullopt when nobody's do.
+    virtual drogon::Task<std::optional<std::string>>
+    gameUsingPackage(std::string packageName) const = 0;
 
     virtual drogon::Task<bool> markFailed(std::string buildId) const = 0;
 

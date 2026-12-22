@@ -62,8 +62,12 @@ class CatalogService {
     updateGame(domain::Actor actor, std::string gameId, domain::GameUpdate changes) const;
 
     /// Accepts either a uuid or a slug, so a catalog URL can be human-readable.
-    drogon::Task<common::Result<domain::GameDetail>> gameDetail(domain::Actor actor,
-                                                                std::string idOrSlug) const;
+    ///
+    /// `includeAndroid` is false unless the caller said it knows the platform. Launchers up to
+    /// 0.1.0 reject the whole document when a build names a platform they have never heard of,
+    /// so one Android build would make a game impossible to open on every PC already installed.
+    drogon::Task<common::Result<domain::GameDetail>>
+    gameDetail(domain::Actor actor, std::string idOrSlug, bool includeAndroid) const;
 
     /// Explore. Only published games, whoever is asking.
     drogon::Task<common::Result<repositories::GamePage>>

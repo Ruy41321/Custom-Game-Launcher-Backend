@@ -39,6 +39,14 @@ TEST(CapabilitiesTest, CarriesEverythingAPublisherNeedsBeforeUploading) {
               static_cast<Json::Int64>(launcher::domain::MAX_MANIFEST_ENTRIES));
 }
 
+TEST(CapabilitiesTest, NamesThePlatformsABuildMayTarget) {
+    const auto json = capabilitiesDocument(AppConfig{});
+    const auto& platforms = json["builds"]["platforms"];
+
+    ASSERT_EQ(platforms.size(), 4U);
+    EXPECT_EQ(platforms[3].asString(), "android");
+}
+
 // A client picking a format for an upload needs the list, not its length.
 TEST(CapabilitiesTest, NamesTheImageFormatsTheServerAccepts) {
     const auto json = capabilitiesDocument(AppConfig{});

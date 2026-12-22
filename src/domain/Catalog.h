@@ -8,6 +8,7 @@
 
 #include "common/Result.h"
 #include "domain/Actor.h"
+#include "domain/AndroidBuild.h"
 #include "domain/Media.h"
 #include "domain/Semver.h"
 
@@ -18,7 +19,7 @@ namespace launcher::domain {
 /// exactly one spelling to agree on.
 enum class GameVisibility { Draft, Unlisted, Public };
 enum class BuildStage { Demo, Alpha, Beta, Release };
-enum class BuildPlatform { Windows, Linux, MacOS };
+enum class BuildPlatform { Windows, Linux, MacOS, Android };
 enum class BuildArchitecture { X64, Arm64 };
 enum class BuildStatus { Uploading, Ready, Failed };
 
@@ -73,6 +74,9 @@ struct Game {
     /// on the game itself because Explore needs one picture per card and nothing else; the
     /// full media list is only worth a query on the detail page.
     std::string coverStorageKey;
+    /// What this game can be installed on: the platforms of its finished builds under a
+    /// published version. Lets a list say "PC only" without asking for every game's detail.
+    std::vector<BuildPlatform> platforms;
 };
 
 struct NewGame {
@@ -163,6 +167,8 @@ struct Build {
     std::string defaultLaunchArgs;
     std::string createdAt;
     std::string readyAt;
+    /// Present on a finished Android build and on nothing else.
+    std::optional<AndroidPackage> android;
 };
 
 struct NewBuild {
@@ -176,11 +182,15 @@ struct NewBuild {
 /// never walk build → version → game themselves.
 struct BuildOwnership {
     std::string buildId;
+    BuildPlatform platform{BuildPlatform::Windows};
     std::string gameVersionId;
     std::string gameId;
     std::string publisherUserId;
     GameVisibility visibility{GameVisibility::Draft};
     BuildStatus status{BuildStatus::Uploading};
+    int versionMajor{0};
+    int versionMinor{0};
+    int versionPatch{0};
     /// Whether the version this build hangs off has been published. It is here because
     /// authorization needs it: a public game may perfectly well carry a version nobody has
     /// released yet, and without this the check could only ask about the game. The default is

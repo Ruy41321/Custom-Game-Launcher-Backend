@@ -2,6 +2,9 @@
 
 #include <json/json.h>
 
+#include <cstdint>
+#include <limits>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -73,6 +76,30 @@ std::vector<domain::ManifestEntry> readManifestFiles(const Json::Value& body) {
     return entries;
 }
 
+int32_t requireInt32(const Json::Value& body, const char* field) {
+    const auto value = app::requireInt64(body, field);
+    if (value < std::numeric_limits<int32_t>::min() ||
+        value > std::numeric_limits<int32_t>::max()) {
+        throw ApiException(ErrorCode::InvalidInput, std::string(field) + " is out of range");
+    }
+    return static_cast<int32_t>(value);
+}
+
+std::optional<domain::AndroidPackage> readAndroid(const Json::Value& body) {
+    if (!body.isMember("android") || body["android"].isNull()) {
+        return std::nullopt;
+    }
+    const auto details = requireObjectElement(body["android"], "android");
+
+    domain::AndroidPackage package;
+    package.packageName = app::requireString(details, "packageName");
+    package.versionCode = app::requireInt64(details, "versionCode");
+    package.minSdk = requireInt32(details, "minSdk");
+    package.targetSdk = requireInt32(details, "targetSdk");
+    package.signerSha256 = app::requireString(details, "signerSha256");
+    return package;
+}
+
 } // namespace
 
 drogon::Task<>
@@ -133,6 +160,7 @@ BuildController::finalize(drogon::HttpRequestPtr request,
     command.files = readManifestFiles(body);
     command.entrypointRelativePath = app::requireString(body, "entrypoint");
     command.defaultLaunchArgs = app::optionalString(body, "launchArgs");
+    command.android = readAndroid(body);
 
     auto finalized =
         co_await uploads().finalizeBuild(actorOf(request), std::move(buildId), std::move(command));

@@ -50,8 +50,14 @@ T optionalEnum(
 
 constexpr const char* VISIBILITY_VALUES = "draft, unlisted, public";
 constexpr const char* STAGE_VALUES = "demo, alpha, beta, release";
-constexpr const char* PLATFORM_VALUES = "windows, linux, macos";
+constexpr const char* PLATFORM_VALUES = "windows, linux, macos, android";
 constexpr const char* ARCHITECTURE_VALUES = "x64, arm64";
+
+/// `?platforms=windows,linux,android` is how a client says which platform names it can read.
+/// Only Android is ever withheld; the other three have been in every client from the start.
+bool acceptsAndroid(const drogon::HttpRequestPtr& request) {
+    return ("," + request->getParameter("platforms") + ",").find(",android,") != std::string::npos;
+}
 
 } // namespace
 
@@ -113,7 +119,8 @@ drogon::Task<>
 GameController::gameDetail(drogon::HttpRequestPtr request,
                            std::function<void(const drogon::HttpResponsePtr&)> callback,
                            std::string idOrSlug) {
-    auto detail = co_await catalog().gameDetail(actorOf(request), std::move(idOrSlug));
+    auto detail = co_await catalog().gameDetail(
+        actorOf(request), std::move(idOrSlug), acceptsAndroid(request));
     if (!detail.ok()) {
         fail(detail.error());
     }

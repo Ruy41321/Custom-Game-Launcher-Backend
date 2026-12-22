@@ -177,6 +177,40 @@ escapes.
 The build id is deliberately **absent**. Two builds with identical content then carry identical
 manifest hashes, which is what makes the hash usable as a content identity.
 
+## Android builds
+
+An Android build is **one signed `.apk`**, which is also its entrypoint, with no `launchArgs`. The
+transfer is the ordinary one; the difference is an `android` object in the manifest request,
+required for an Android build and refused for any other:
+
+```json
+{
+  "files": [{"path": "game.apk", "sha256": "…"}],
+  "entrypoint": "game.apk",
+  "android": {
+    "packageName": "com.example.game", "versionCode": 12,
+    "minSdk": 26, "targetSdk": 35, "signerSha256": "<64 lowercase hex>"
+  }
+}
+```
+
+These are what the publishing client read out of the APK. The server checks that the file is a ZIP
+listing `AndroidManifest.xml` and otherwise takes the values as declared: the phone compares them
+with the real file before installing. They are returned as `android` on the build, and stay out of
+the canonical manifest, whose bytes existing clients hash.
+
+Three rules exist because breaking them is only discovered on a player's phone:
+
+| Rule | Answer | Also enforced by |
+|---|---|---|
+| A package belongs to one game | 409 | exclusion constraint |
+| A game keeps one package and one signing certificate | 409 | exclusion constraints |
+| `versionCode` rises with the version | 409 | the service only |
+
+Deleting the last build that used a package, or its game, frees the package and the signer.
+
+`GET /capabilities` lists `builds.platforms`; a client offers Android only when it is named there.
+
 ## Path safety
 
 Manifest paths are validated twice, on purpose. `domain::validateRelativePath` rejects absolute

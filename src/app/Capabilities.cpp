@@ -1,5 +1,6 @@
 #include "app/Capabilities.h"
 
+#include "domain/Catalog.h"
 #include "domain/CrashReport.h"
 #include "domain/LauncherRelease.h"
 #include "domain/Manifest.h"
@@ -32,6 +33,19 @@ Json::Value capabilitiesDocument(const AppConfig& config) {
     manifest["maxPathLength"] = static_cast<Json::Int64>(domain::MAX_RELATIVE_PATH_LENGTH);
     manifest["maxFiles"] = static_cast<Json::Int64>(domain::MAX_MANIFEST_ENTRIES);
     json["manifest"] = manifest;
+
+    // Which platforms a build may target. A publishing client offers Android only when it is
+    // named here, because a server that predates it refuses the build after the version exists.
+    Json::Value builds;
+    Json::Value platforms(Json::arrayValue);
+    for (const auto platform : {domain::BuildPlatform::Windows,
+                                domain::BuildPlatform::Linux,
+                                domain::BuildPlatform::MacOS,
+                                domain::BuildPlatform::Android}) {
+        platforms.append(domain::toString(platform));
+    }
+    builds["platforms"] = platforms;
+    json["builds"] = builds;
 
     Json::Value media;
     media["maxBytes"] = static_cast<Json::Int64>(config.media.maxBytes);

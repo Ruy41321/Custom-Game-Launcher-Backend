@@ -253,6 +253,11 @@ class FakeGameRepository : public repositories::IGameRepository {
             if (!query.publisherUserId.empty() && game.publisherUserId != query.publisherUserId) {
                 continue;
             }
+            if (query.platform.has_value() &&
+                std::find(game.platforms.begin(), game.platforms.end(), *query.platform) ==
+                    game.platforms.end()) {
+                continue;
+            }
             if (!query.search.empty() && game.title.find(query.search) == std::string::npos) {
                 continue;
             }
@@ -401,6 +406,7 @@ class FakeBuildRepository : public repositories::IBuildRepository {
         ownership.buildId = build.id;
         ownership.gameVersionId = build.gameVersionId;
         ownership.status = build.status;
+        ownership.platform = build.platform;
         builds.push_back(build);
         ownerships.push_back(ownership);
         return build;
@@ -477,6 +483,7 @@ class FakeBuildRepository : public repositories::IBuildRepository {
             build.entrypointRelativePath = manifest.entrypointRelativePath;
             build.defaultLaunchArgs = manifest.defaultLaunchArgs;
             build.readyAt = "2026-01-01T00:00:00Z";
+            build.android = manifest.android;
 
             files[buildId] = manifest.files;
             for (auto& ownership : ownerships) {
@@ -485,6 +492,36 @@ class FakeBuildRepository : public repositories::IBuildRepository {
                 }
             }
             co_return build;
+        }
+        co_return std::nullopt;
+    }
+
+    drogon::Task<std::vector<domain::AndroidRelease>>
+    androidReleasesFor(std::string gameId) const override {
+        std::vector<domain::AndroidRelease> releases;
+        for (const auto& build : builds) {
+            for (const auto& owned : ownerships) {
+                if (owned.buildId == build.id && owned.gameId == gameId && build.android) {
+                    releases.push_back({build.id,
+                                        *build.android,
+                                        owned.versionMajor,
+                                        owned.versionMinor,
+                                        owned.versionPatch});
+                }
+            }
+        }
+        co_return releases;
+    }
+
+    drogon::Task<std::optional<std::string>>
+    gameUsingPackage(std::string packageName) const override {
+        for (const auto& build : builds) {
+            for (const auto& owned : ownerships) {
+                if (owned.buildId == build.id && build.android &&
+                    build.android->packageName == packageName) {
+                    co_return owned.gameId;
+                }
+            }
         }
         co_return std::nullopt;
     }

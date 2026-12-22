@@ -84,6 +84,14 @@ Json::Value gameToJson(const domain::Game& game) {
     publisher["id"] = game.publisherUserId;
     publisher["displayName"] = game.publisherDisplayName;
     json["publisher"] = publisher;
+
+    // Names rather than anything a client must parse into an enum: a launcher that predates a
+    // platform has to be able to read past it.
+    Json::Value platforms(Json::arrayValue);
+    for (const auto platform : game.platforms) {
+        platforms.append(domain::toString(platform));
+    }
+    json["platforms"] = platforms;
     return json;
 }
 
@@ -129,6 +137,15 @@ Json::Value buildToJson(const domain::Build& build) {
     json["launchArgs"] = build.defaultLaunchArgs;
     json["createdAt"] = build.createdAt;
     json["readyAt"] = build.readyAt;
+    if (build.android.has_value()) {
+        Json::Value android;
+        android["packageName"] = build.android->packageName;
+        android["versionCode"] = static_cast<Json::Int64>(build.android->versionCode);
+        android["minSdk"] = build.android->minSdk;
+        android["targetSdk"] = build.android->targetSdk;
+        android["signerSha256"] = build.android->signerSha256;
+        json["android"] = android;
+    }
     return json;
 }
 
@@ -215,6 +232,16 @@ repositories::GameQuery gameQueryOf(const drogon::HttpRequestPtr& request) {
         query.sort = repositories::GameSort::Title;
     } else if (sort == "recent") {
         query.sort = repositories::GameSort::RecentlyAdded;
+    }
+
+    // A name nobody publishes for is refused rather than ignored: ignoring it would answer
+    // "everything" to somebody who asked for less.
+    if (const auto platform = request->getParameter("platform"); !platform.empty()) {
+        query.platform = domain::parseBuildPlatform(platform);
+        if (!query.platform.has_value()) {
+            throw common::ApiException(common::ErrorCode::InvalidInput,
+                                       "platform must be one of: windows, linux, macos, android");
+        }
     }
 
     query.limit = std::clamp(

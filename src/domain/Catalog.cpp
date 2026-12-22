@@ -63,6 +63,8 @@ const char* toString(BuildPlatform value) {
         return "linux";
     case BuildPlatform::MacOS:
         return "macos";
+    case BuildPlatform::Android:
+        return "android";
     case BuildPlatform::Windows:
         break;
     }
@@ -129,6 +131,9 @@ std::optional<BuildPlatform> parseBuildPlatform(std::string_view value) {
     }
     if (value == "macos") {
         return BuildPlatform::MacOS;
+    }
+    if (value == "android") {
+        return BuildPlatform::Android;
     }
     return std::nullopt;
 }
