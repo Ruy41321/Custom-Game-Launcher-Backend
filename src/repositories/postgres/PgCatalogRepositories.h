@@ -75,6 +75,12 @@ class PgBuildRepository : public IBuildRepository {
     drogon::Task<std::optional<domain::Build>> finalize(std::string buildId,
                                                         FinalizedManifest manifest) const override;
 
+    drogon::Task<std::vector<domain::AndroidRelease>>
+    androidReleasesFor(std::string gameId) const override;
+
+    drogon::Task<std::optional<std::string>>
+    gameUsingPackage(std::string packageName) const override;
+
     drogon::Task<bool> markFailed(std::string buildId) const override;
 
     drogon::Task<bool> remove(std::string buildId) const override;

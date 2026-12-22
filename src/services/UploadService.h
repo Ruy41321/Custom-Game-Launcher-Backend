@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -44,6 +45,8 @@ struct FinalizeBuildCommand {
     std::vector<domain::ManifestEntry> files;
     std::string entrypointRelativePath;
     std::string defaultLaunchArgs;
+    /// Required for an Android build and refused for any other.
+    std::optional<domain::AndroidPackage> android;
 };
 
 struct ManifestDocument {
@@ -106,6 +109,11 @@ class UploadService {
     /// can forget it.
     drogon::Task<common::Result<domain::BuildOwnership>> writableBuild(domain::Actor actor,
                                                                        std::string buildId) const;
+
+    /// Everything that must hold for an Android build before it is finished. Runs after the blobs
+    /// are known to be present, because one of the checks opens the file.
+    drogon::Task<common::VoidResult> checkAndroid(domain::BuildOwnership build,
+                                                  FinalizeBuildCommand command) const;
 
     /// Hashes the completed staging file, moves it into the store, records the blob and
     /// charges the quota — in that order, so nothing is billed for bytes that never landed.

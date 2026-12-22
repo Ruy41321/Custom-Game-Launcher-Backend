@@ -131,6 +131,21 @@ TEST(LauncherReleaseEndpointTest, IsReadableWithNoToken) {
                   release.sha256.substr(2, 2) + "/" + release.sha256 + ".zip");
 }
 
+// The phone's launcher updates through the same route, with an APK for an artifact.
+TEST(LauncherReleaseEndpointTest, ServesTheAndroidLauncherToAndroidOnly) {
+    LAUNCHER_REQUIRE_DATABASE();
+    TemporaryDirectory files;
+    const auto release = makeRelease("3.2.0", "beta", "android", "arm64");
+    ASSERT_TRUE(publishRelease(publishConfig(), onDisk(files, release)).ok());
+
+    const auto response = harness().get(latestPath("beta", "android", "arm64"));
+
+    ASSERT_EQ(response->statusCode(), drogon::k200OK);
+    EXPECT_EQ(bodyOf(response)["document"].asString(), release.document);
+    EXPECT_EQ(harness().get(latestPath("beta", "macos", "arm64"))->statusCode(),
+              drogon::k404NotFound);
+}
+
 TEST(LauncherReleaseEndpointTest, AnswersNotFoundForAPlatformWithNoRelease) {
     LAUNCHER_REQUIRE_DATABASE();
 

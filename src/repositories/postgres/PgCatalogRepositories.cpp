@@ -17,14 +17,18 @@ constexpr const char* GAME_COLUMNS = R"(
     g.id, g.slug, g.title, g.summary, g.description, g.publisher_user_id,
     u.display_name AS publisher_display_name,
     COALESCE(to_char(g.release_date, 'YYYY-MM-DD'), '') AS release_date,
-    g.visibility::text AS visibility,
+    g.visibility::text AS visibility, g.category::text AS category,
     to_char(g.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
     to_char(g.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
     -- A correlated subquery rather than a join, so that every existing query picks the cover
     -- up by including these columns, including the two that select from a CTE. A game has at
     -- most one cover (game_media_single_kind_unique), so this cannot multiply rows either way.
     COALESCE((SELECT m.storage_key FROM game_media m
-              WHERE m.game_id = g.id AND m.kind = 'cover'), '') AS cover_storage_key
+              WHERE m.game_id = g.id AND m.kind = 'cover'), '') AS cover_storage_key,
+    COALESCE((SELECT string_agg(DISTINCT pb.platform::text, ',')
+              FROM builds pb JOIN game_versions pv ON pv.id = pb.game_version_id
+              WHERE pv.game_id = g.id AND pv.published_at IS NOT NULL
+                AND pb.status = 'ready'), '') AS platforms
 )";
 
 constexpr const char* VERSION_COLUMNS = R"(
@@ -42,6 +46,17 @@ constexpr const char* BUILD_COLUMNS = R"(
     COALESCE(entrypoint_relative_path, '') AS entrypoint_relative_path, default_launch_args,
     to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
     COALESCE(to_char(ready_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), '') AS ready_at
+)";
+
+/// Appended to BUILD_COLUMNS only by the queries that read finished builds. `finalize` cannot
+/// use it: a statement does not see the rows its own CTE inserts.
+constexpr const char* ANDROID_COLUMN = R"(,
+    COALESCE((SELECT json_build_object('packageName', d.package_name,
+                                       'versionCode', d.version_code,
+                                       'minSdk', d.min_sdk,
+                                       'targetSdk', d.target_sdk,
+                                       'signerSha256', d.signer_sha256)::text
+              FROM android_build_details d WHERE d.build_id = builds.id), '') AS android
 )";
 
 constexpr const char* MEDIA_COLUMNS = R"(
@@ -97,6 +112,36 @@ domain::PatchNote mapPatchNote(const drogon::orm::Row& row) {
     return note;
 }
 
+/// Unpacks a `string_agg(..., ',')`. Safe for the two things it is used on: storage keys, which
+/// MediaStore mints as `ab/cd/<64 hex>.<ext>`, and platform names. Neither can hold a comma.
+std::vector<std::string> splitCommaList(const std::string& packed) {
+    std::vector<std::string> items;
+    std::istringstream stream(packed);
+    std::string item;
+    while (std::getline(stream, item, ',')) {
+        if (!item.empty()) {
+            items.push_back(item);
+        }
+    }
+    return items;
+}
+
+std::optional<domain::AndroidPackage> parseAndroidPackage(const std::string& text) {
+    Json::Value json;
+    std::istringstream stream(text);
+    if (text.empty() || !Json::parseFromStream(Json::CharReaderBuilder{}, stream, &json, nullptr)) {
+        return std::nullopt;
+    }
+
+    domain::AndroidPackage package;
+    package.packageName = json["packageName"].asString();
+    package.versionCode = json["versionCode"].asInt64();
+    package.minSdk = json["minSdk"].asInt();
+    package.targetSdk = json["targetSdk"].asInt();
+    package.signerSha256 = json["signerSha256"].asString();
+    return package;
+}
+
 domain::Game mapGame(const drogon::orm::Row& row) {
     domain::Game game;
     game.id = row["id"].as<std::string>();
@@ -109,9 +154,16 @@ domain::Game mapGame(const drogon::orm::Row& row) {
     game.releaseDate = row["release_date"].as<std::string>();
     game.visibility = domain::parseGameVisibility(row["visibility"].as<std::string>())
                           .value_or(domain::GameVisibility::Draft);
+    game.category = domain::parseGameCategory(row["category"].as<std::string>())
+                        .value_or(domain::GameCategory::Game);
     game.createdAt = row["created_at"].as<std::string>();
     game.updatedAt = row["updated_at"].as<std::string>();
     game.coverStorageKey = row["cover_storage_key"].as<std::string>();
+    for (const auto& name : splitCommaList(row["platforms"].as<std::string>())) {
+        if (const auto platform = domain::parseBuildPlatform(name); platform.has_value()) {
+            game.platforms.push_back(*platform);
+        }
+    }
     return game;
 }
 
@@ -150,20 +202,6 @@ domain::Build mapBuild(const drogon::orm::Row& row) {
     build.createdAt = row["created_at"].as<std::string>();
     build.readyAt = row["ready_at"].as<std::string>();
     return build;
-}
-
-/// Unpacks a `string_agg(..., ',')`. Safe for storage keys specifically: MediaStore mints them
-/// as `ab/cd/<64 hex>.<ext>`, so a comma cannot occur inside one.
-std::vector<std::string> splitStorageKeys(const std::string& packed) {
-    std::vector<std::string> keys;
-    std::istringstream stream(packed);
-    std::string key;
-    while (std::getline(stream, key, ',')) {
-        if (!key.empty()) {
-            keys.push_back(key);
-        }
-    }
-    return keys;
 }
 
 const char* orderByFor(GameSort sort) {
@@ -218,8 +256,10 @@ drogon::Task<Result<domain::Game>> PgGameRepository::create(domain::NewGame game
         std::string(R"(
             WITH inserted AS (
                 INSERT INTO games
-                    (slug, title, summary, description, publisher_user_id, release_date, visibility)
-                VALUES ($1, $2, $3, $4, $5::uuid, NULLIF($6, '')::date, $7::game_visibility)
+                    (slug, title, summary, description, publisher_user_id, release_date, visibility,
+                     category)
+                VALUES ($1, $2, $3, $4, $5::uuid, NULLIF($6, '')::date, $7::game_visibility,
+                        $8::game_category)
                 ON CONFLICT (slug) DO NOTHING
                 RETURNING *
             )
@@ -231,7 +271,8 @@ drogon::Task<Result<domain::Game>> PgGameRepository::create(domain::NewGame game
         game.description,
         game.publisherUserId,
         game.releaseDate,
-        std::string(domain::toString(game.visibility)));
+        std::string(domain::toString(game.visibility)),
+        std::string(domain::toString(game.category)));
 
     if (rows.empty()) {
         co_return Result<domain::Game>::failure(ErrorCode::Conflict,
@@ -246,6 +287,10 @@ PgGameRepository::update(std::string id, domain::GameUpdate changes) const {
     if (changes.visibility.has_value()) {
         visibility = domain::toString(*changes.visibility);
     }
+    std::optional<std::string> category;
+    if (changes.category.has_value()) {
+        category = domain::toString(*changes.category);
+    }
 
     const auto rows = co_await database_->execSqlCoro(
         std::string(R"(
@@ -257,7 +302,8 @@ PgGameRepository::update(std::string id, domain::GameUpdate changes) const {
                     release_date = CASE WHEN $5::text IS NULL THEN release_date
                                         WHEN $5 = '' THEN NULL
                                         ELSE $5::date END,
-                    visibility = COALESCE($6::game_visibility, visibility)
+                    visibility = COALESCE($6::game_visibility, visibility),
+                    category = COALESCE($7::game_category, category)
                 WHERE id = $1::uuid
                 RETURNING *
             )
@@ -268,7 +314,8 @@ PgGameRepository::update(std::string id, domain::GameUpdate changes) const {
         changes.summary,
         changes.description,
         changes.releaseDate,
-        visibility);
+        visibility,
+        category);
 
     if (rows.empty()) {
         co_return std::nullopt;
@@ -283,20 +330,35 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
         WHERE (g.visibility = 'public' OR $1::boolean)
           AND ($2::text IS NULL OR g.publisher_user_id = $2::uuid)
           AND ($3::text IS NULL OR g.title ILIKE '%' || $3 || '%')
+          AND ($4::text IS NULL OR EXISTS (
+                SELECT 1 FROM builds b JOIN game_versions v ON v.id = b.game_version_id
+                WHERE v.game_id = g.id AND v.published_at IS NOT NULL
+                  AND b.status = 'ready' AND b.platform = $4::build_platform))
+          AND ($5::text IS NULL OR g.category = $5::game_category)
     )";
 
     const std::optional<std::string> publisher =
         query.publisherUserId.empty() ? std::nullopt : std::optional{query.publisherUserId};
     const std::optional<std::string> search =
         query.search.empty() ? std::nullopt : std::optional{query.search};
+    std::optional<std::string> platform;
+    if (query.platform.has_value()) {
+        platform = domain::toString(*query.platform);
+    }
+    std::optional<std::string> category;
+    if (query.category.has_value()) {
+        category = domain::toString(*query.category);
+    }
 
     const auto rows = co_await database_->execSqlCoro(
         std::string("SELECT ") + GAME_COLUMNS +
             " FROM games g JOIN users u ON u.id = g.publisher_user_id " + FILTER +
-            orderByFor(query.sort) + " LIMIT $4 OFFSET $5",
+            orderByFor(query.sort) + " LIMIT $6 OFFSET $7",
         query.includeUnpublished,
         publisher,
         search,
+        platform,
+        category,
         number(query.limit),
         number(query.offset));
 
@@ -307,7 +369,9 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
         std::string("SELECT count(*) AS total FROM games g ") + FILTER,
         query.includeUnpublished,
         publisher,
-        search);
+        search,
+        platform,
+        category);
 
     GamePage page;
     page.total = totals.empty() ? 0 : totals[0]["total"].as<int64_t>();
@@ -342,7 +406,7 @@ drogon::Task<std::optional<RemovedGame>> PgGameRepository::remove(std::string id
     }
 
     RemovedGame removed;
-    removed.mediaStorageKeys = splitStorageKeys(rows[0]["media_keys"].as<std::string>());
+    removed.mediaStorageKeys = splitCommaList(rows[0]["media_keys"].as<std::string>());
     co_return removed;
 }
 
@@ -476,13 +540,17 @@ drogon::Task<Result<domain::Build>> PgBuildRepository::create(domain::NewBuild b
 }
 
 drogon::Task<std::optional<domain::Build>> PgBuildRepository::findById(std::string id) const {
-    const auto rows = co_await database_->execSqlCoro(
-        std::string("SELECT ") + BUILD_COLUMNS + " FROM builds WHERE id = $1::uuid", id);
+    const auto rows =
+        co_await database_->execSqlCoro(std::string("SELECT ") + BUILD_COLUMNS + ANDROID_COLUMN +
+                                            " FROM builds WHERE id = $1::uuid",
+                                        id);
 
     if (rows.empty()) {
         co_return std::nullopt;
     }
-    co_return mapBuild(rows[0]);
+    auto build = mapBuild(rows[0]);
+    build.android = parseAndroidPackage(rows[0]["android"].as<std::string>());
+    co_return build;
 }
 
 drogon::Task<std::vector<domain::Build>>
@@ -493,7 +561,7 @@ PgBuildRepository::listForVersions(std::vector<std::string> versionIds) const {
     }
 
     const auto rows = co_await database_->execSqlCoro(
-        std::string("SELECT ") + BUILD_COLUMNS +
+        std::string("SELECT ") + BUILD_COLUMNS + ANDROID_COLUMN +
             " FROM builds"
             " WHERE game_version_id IN ("
             "     SELECT t.value::uuid FROM jsonb_array_elements_text($1::jsonb) AS t(value))"
@@ -502,7 +570,9 @@ PgBuildRepository::listForVersions(std::vector<std::string> versionIds) const {
 
     builds.reserve(rows.size());
     for (const auto& row : rows) {
-        builds.push_back(mapBuild(row));
+        auto build = mapBuild(row);
+        build.android = parseAndroidPackage(row["android"].as<std::string>());
+        builds.push_back(std::move(build));
     }
     co_return builds;
 }
@@ -512,6 +582,8 @@ PgBuildRepository::findOwnership(std::string buildId) const {
     const auto rows = co_await database_->execSqlCoro(
         R"(SELECT b.id AS build_id, b.game_version_id, v.game_id, g.publisher_user_id,
                   g.visibility::text AS visibility, b.status::text AS status,
+                  b.platform::text AS platform,
+                  v.version_major, v.version_minor, v.version_patch,
                   (v.published_at IS NOT NULL) AS version_published
            FROM builds b
            JOIN game_versions v ON v.id = b.game_version_id
@@ -532,6 +604,11 @@ PgBuildRepository::findOwnership(std::string buildId) const {
                                .value_or(domain::GameVisibility::Draft);
     ownership.status = domain::parseBuildStatus(rows[0]["status"].as<std::string>())
                            .value_or(domain::BuildStatus::Uploading);
+    ownership.platform = domain::parseBuildPlatform(rows[0]["platform"].as<std::string>())
+                             .value_or(domain::BuildPlatform::Windows);
+    ownership.versionMajor = rows[0]["version_major"].as<int>();
+    ownership.versionMinor = rows[0]["version_minor"].as<int>();
+    ownership.versionPatch = rows[0]["version_patch"].as<int>();
     ownership.versionPublished = rows[0]["version_published"].as<bool>();
     co_return ownership;
 }
@@ -568,13 +645,39 @@ PgBuildRepository::finalize(std::string buildId, FinalizedManifest manifest) con
         files.append(entry);
     }
 
+    std::optional<std::string> android;
+    if (manifest.android.has_value()) {
+        Json::Value details;
+        details["packageName"] = manifest.android->packageName;
+        details["versionCode"] = static_cast<Json::Int64>(manifest.android->versionCode);
+        details["minSdk"] = manifest.android->minSdk;
+        details["targetSdk"] = manifest.android->targetSdk;
+        details["signerSha256"] = manifest.android->signerSha256;
+        android = toCompactJson(details);
+    }
+
     // One statement, for two reasons. A Drogon transaction commits asynchronously when its
     // object is destroyed, so a build could be reported ready before its rows are durable;
     // and gating the insert on the update's result is what makes a second, concurrent
     // finalize a no-op instead of a duplicate-key error.
+    //
+    // The Android details go in first and the update waits for them. `ON CONFLICT DO NOTHING`
+    // covers the exclusion constraints as well as the key, so a package another game claimed a
+    // moment ago leaves this build unfinished instead of ready without its details.
     const auto rows =
         co_await database_->execSqlCoro(std::string(R"(
-            WITH updated AS (
+            WITH details AS (
+                INSERT INTO android_build_details
+                    (build_id, game_id, package_name, version_code, min_sdk, target_sdk,
+                     signer_sha256)
+                SELECT b.id, v.game_id, $8::jsonb->>'packageName',
+                       ($8::jsonb->>'versionCode')::bigint, ($8::jsonb->>'minSdk')::integer,
+                       ($8::jsonb->>'targetSdk')::integer, $8::jsonb->>'signerSha256'
+                FROM builds b JOIN game_versions v ON v.id = b.game_version_id
+                WHERE b.id = $1::uuid AND b.status = 'uploading' AND $8::jsonb IS NOT NULL
+                ON CONFLICT DO NOTHING
+                RETURNING build_id
+            ), updated AS (
                 UPDATE builds SET
                     status = 'ready',
                     manifest_sha256 = $2,
@@ -584,6 +687,7 @@ PgBuildRepository::finalize(std::string buildId, FinalizedManifest manifest) con
                     default_launch_args = $6,
                     ready_at = now()
                 WHERE id = $1::uuid AND status = 'uploading'
+                  AND ($8::jsonb IS NULL OR EXISTS (SELECT 1 FROM details))
                 RETURNING *
             ), inserted AS (
                 INSERT INTO build_files (build_id, relative_path, blob_sha256, is_executable)
@@ -598,12 +702,55 @@ PgBuildRepository::finalize(std::string buildId, FinalizedManifest manifest) con
                                         number(static_cast<int64_t>(manifest.files.size())),
                                         manifest.entrypointRelativePath,
                                         manifest.defaultLaunchArgs,
-                                        toCompactJson(files));
+                                        toCompactJson(files),
+                                        android);
 
     if (rows.empty()) {
         co_return std::nullopt;
     }
-    co_return mapBuild(rows[0]);
+    auto build = mapBuild(rows[0]);
+    build.android = std::move(manifest.android);
+    co_return build;
+}
+
+drogon::Task<std::vector<domain::AndroidRelease>>
+PgBuildRepository::androidReleasesFor(std::string gameId) const {
+    const auto rows = co_await database_->execSqlCoro(
+        R"(SELECT d.build_id, d.package_name, d.version_code, d.min_sdk, d.target_sdk,
+                  d.signer_sha256, v.version_major, v.version_minor, v.version_patch
+           FROM android_build_details d
+           JOIN builds b ON b.id = d.build_id
+           JOIN game_versions v ON v.id = b.game_version_id
+           WHERE d.game_id = $1::uuid)",
+        gameId);
+
+    std::vector<domain::AndroidRelease> releases;
+    releases.reserve(rows.size());
+    for (const auto& row : rows) {
+        domain::AndroidRelease release;
+        release.buildId = row["build_id"].as<std::string>();
+        release.package.packageName = row["package_name"].as<std::string>();
+        release.package.versionCode = row["version_code"].as<int64_t>();
+        release.package.minSdk = row["min_sdk"].as<int32_t>();
+        release.package.targetSdk = row["target_sdk"].as<int32_t>();
+        release.package.signerSha256 = row["signer_sha256"].as<std::string>();
+        release.versionMajor = row["version_major"].as<int>();
+        release.versionMinor = row["version_minor"].as<int>();
+        release.versionPatch = row["version_patch"].as<int>();
+        releases.push_back(std::move(release));
+    }
+    co_return releases;
+}
+
+drogon::Task<std::optional<std::string>>
+PgBuildRepository::gameUsingPackage(std::string packageName) const {
+    const auto rows = co_await database_->execSqlCoro(
+        "SELECT game_id FROM android_build_details WHERE package_name = $1 LIMIT 1", packageName);
+
+    if (rows.empty()) {
+        co_return std::nullopt;
+    }
+    co_return rows[0]["game_id"].as<std::string>();
 }
 
 drogon::Task<bool> PgBuildRepository::markFailed(std::string buildId) const {
@@ -765,7 +912,9 @@ drogon::Task<int> PgMediaRepository::countForGame(std::string gameId,
 
 drogon::Task<bool> PgMediaRepository::isStorageKeyReferenced(std::string storageKey) const {
     const auto rows = co_await database_->execSqlCoro(
-        "SELECT 1 FROM game_media WHERE storage_key = $1 LIMIT 1", storageKey);
+        "SELECT 1 FROM game_media WHERE storage_key = $1 "
+        "UNION ALL SELECT 1 FROM publisher_profiles WHERE avatar_storage_key = $1 LIMIT 1",
+        storageKey);
 
     co_return !rows.empty();
 }

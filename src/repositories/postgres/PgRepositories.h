@@ -47,7 +47,7 @@ class PgAccountRepository : public IAccountRepository {
   public:
     explicit PgAccountRepository(drogon::orm::DbClientPtr database);
 
-    drogon::Task<bool>
+    drogon::Task<std::optional<ErasedAccount>>
     erase(std::string userId, ErasedIdentity identity, domain::NewAuditEntry audit) const override;
 
   private:

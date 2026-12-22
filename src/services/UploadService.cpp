@@ -11,6 +11,7 @@
 #include "common/Logging.h"
 #include "domain/Role.h"
 #include "domain/Validation.h"
+#include "storage/ApkArchive.h"
 
 namespace launcher::services {
 namespace {
@@ -309,6 +310,48 @@ drogon::Task<VoidResult> UploadService::abortUpload(Actor actor, std::string ses
     co_return VoidResult::success();
 }
 
+drogon::Task<VoidResult> UploadService::checkAndroid(domain::BuildOwnership build,
+                                                     FinalizeBuildCommand command) const {
+    const bool isAndroid = build.platform == domain::BuildPlatform::Android;
+    if (isAndroid != command.android.has_value()) {
+        co_return VoidResult::failure(ErrorCode::InvalidInput,
+                                      isAndroid ? "android is required for an android build"
+                                                : "android is only accepted for an android build");
+    }
+    if (!isAndroid) {
+        co_return VoidResult::success();
+    }
+
+    if (auto check = domain::validateAndroidPackage(*command.android); !check.ok()) {
+        co_return check;
+    }
+    if (auto check = domain::validateAndroidManifest(
+            command.files, domain::trim(command.entrypointRelativePath), command.defaultLaunchArgs);
+        !check.ok()) {
+        co_return check;
+    }
+    if (!storage::looksLikeApk(blobStore_.pathFor(command.files.front().blobSha256))) {
+        co_return VoidResult::failure(ErrorCode::InvalidInput,
+                                      "that file is not an Android application package");
+    }
+
+    const auto owner = co_await builds_.gameUsingPackage(command.android->packageName);
+    if (owner.has_value() && *owner != build.gameId) {
+        co_return VoidResult::failure(ErrorCode::Conflict,
+                                      "another game already uses the package " +
+                                          command.android->packageName);
+    }
+
+    domain::AndroidRelease candidate;
+    candidate.buildId = build.buildId;
+    candidate.package = *command.android;
+    candidate.versionMajor = build.versionMajor;
+    candidate.versionMinor = build.versionMinor;
+    candidate.versionPatch = build.versionPatch;
+    co_return domain::validateAndroidUpdate(candidate,
+                                            co_await builds_.androidReleasesFor(build.gameId));
+}
+
 drogon::Task<Result<domain::Build>>
 UploadService::finalizeBuild(Actor actor, std::string buildId, FinalizeBuildCommand command) const {
     auto build = co_await writableBuild(actor, buildId);
@@ -358,6 +401,10 @@ UploadService::finalizeBuild(Actor actor, std::string buildId, FinalizeBuildComm
         co_return Result<domain::Build>::failure(ErrorCode::InvalidInput, std::move(detail));
     }
 
+    if (auto check = co_await checkAndroid(build.value(), command); !check.ok()) {
+        co_return Result<domain::Build>::failure(check.error());
+    }
+
     // Sizes come from the store, never from the request: a manifest must not be able to claim
     // a download size its blobs do not have.
     repositories::FinalizedManifest manifest;
@@ -371,6 +418,7 @@ UploadService::finalizeBuild(Actor actor, std::string buildId, FinalizeBuildComm
 
     manifest.entrypointRelativePath = entrypoint;
     manifest.defaultLaunchArgs = command.defaultLaunchArgs;
+    manifest.android = command.android;
 
     const auto document = domain::canonicalManifestDocument(
         manifest.files, manifest.entrypointRelativePath, manifest.defaultLaunchArgs);

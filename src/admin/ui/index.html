@@ -486,11 +486,55 @@ function toggleEditor(row, user) {
                          () => armTemporaryPassword(row, recovery, user)));
   holder.appendChild(recovery);
 
+  const profile = document.createElement("div");
+  profile.className = "row";
+  profile.append(button("Public profile…", () => showProfile(profile, user)));
+  holder.appendChild(profile);
+
   const identifier = document.createElement("code");
   identifier.textContent = user.id;
   holder.appendChild(identifier);
 
   row.after(editor);
+}
+
+/// What the account shows as a publisher, and the button that takes it down.
+///
+/// The text is shown before the button so that an operator removes something they have read. The
+/// picture is a link and not an image: this page's policy loads nothing from another host.
+async function showProfile(holder, user) {
+  let profile;
+  try {
+    profile = await api("/admin/api/users/" + user.id + "/profile");
+  } catch (error) { return notice(error.message); }
+
+  holder.textContent = "";
+  const text = document.createElement("p");
+  text.style.margin = "0 0 8px";
+  text.style.whiteSpace = "pre-wrap";
+  text.textContent = profile.bio || "No description.";
+  holder.append(text);
+
+  if (profile.avatarUrl) {
+    const picture = document.createElement("a");
+    picture.href = profile.avatarUrl;
+    picture.target = "_blank";
+    picture.rel = "noopener noreferrer";
+    picture.textContent = "Open the picture";
+    holder.append(picture);
+  }
+
+  if (profile.bio || profile.avatarUrl) {
+    const remove = button("Remove description and picture", async () => {
+      remove.disabled = true;
+      try {
+        await api("/admin/api/users/" + user.id + "/profile", { method: "DELETE" });
+        notice("Profile removed. Their published products are untouched.", true);
+        showProfile(holder, user);
+      } catch (error) { remove.disabled = false; notice(error.message); }
+    });
+    holder.append(remove);
+  }
 }
 
 /// Two presses, and the sentence between them is the point.

@@ -166,9 +166,8 @@ drogon::Task<void> PgUserRepository::releaseUpload(std::string userId, int64_t b
 PgAccountRepository::PgAccountRepository(drogon::orm::DbClientPtr database)
     : database_(std::move(database)) {}
 
-drogon::Task<bool> PgAccountRepository::erase(std::string userId,
-                                              ErasedIdentity identity,
-                                              domain::NewAuditEntry audit) const {
+drogon::Task<std::optional<ErasedAccount>> PgAccountRepository::erase(
+    std::string userId, ErasedIdentity identity, domain::NewAuditEntry audit) const {
     // One statement, because an erasure is exactly the change that must not be able to half
     // happen: an audit entry appended afterwards can fail on its own, and what it leaves is an
     // irreversible change nobody can attribute. Every arm below selects from `anonymised`, so a
@@ -215,6 +214,11 @@ drogon::Task<bool> PgAccountRepository::erase(std::string userId,
                 UPDATE download_events SET user_id = NULL
                 WHERE user_id = $1::uuid AND EXISTS (SELECT 1 FROM anonymised)
             ),
+            profile AS (
+                DELETE FROM publisher_profiles
+                WHERE user_id = $1::uuid AND EXISTS (SELECT 1 FROM anonymised)
+                RETURNING avatar_storage_key
+            ),
             recorded AS (
                 INSERT INTO account_deletion_requests (user_id, status, reason, processed_at)
                 SELECT id, 'completed', $5, now() FROM anonymised
@@ -223,7 +227,9 @@ drogon::Task<bool> PgAccountRepository::erase(std::string userId,
                 INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
                 SELECT NULLIF($6, '')::uuid, $7, $8, $9, $10::jsonb FROM anonymised
             )
-            SELECT count(*) AS erased FROM anonymised
+            SELECT count(*) AS erased,
+                   COALESCE((SELECT avatar_storage_key FROM profile), '') AS avatar
+            FROM anonymised
         )",
         userId,
         identity.email,
@@ -236,7 +242,10 @@ drogon::Task<bool> PgAccountRepository::erase(std::string userId,
         audit.entityId,
         auditMetadataJson(audit.metadata));
 
-    co_return !rows.empty() && rows[0]["erased"].as<int64_t>() > 0;
+    if (rows.empty() || rows[0]["erased"].as<int64_t>() == 0) {
+        co_return std::nullopt;
+    }
+    co_return ErasedAccount{rows[0]["avatar"].as<std::string>()};
 }
 
 // ---------------------------------------------------------------------------

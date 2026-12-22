@@ -26,6 +26,11 @@ second set of visibility rules to keep correct for no gain. Every response carri
 | PATCH | `/api/v1/games/{id}/versions/{versionId}` | `game.publish` + ownership | Partial update: stage, notes, published |
 | DELETE | `/api/v1/games/{id}/versions/{versionId}` | `game.publish` + ownership | Remove the version and its builds |
 | POST | `/api/v1/games/{id}/versions/{versionId}/builds` | `build.upload` + ownership | Create a build |
+| GET | `/api/v1/publishers` | `game.read` | Everybody with something public, by name, searchable and paged |
+| GET | `/api/v1/publishers/{id}` | `game.read` | One publisher: name, description, picture, product counts |
+| GET | `/api/v1/publishers/{id}/products` | `game.read` | Their public products; takes the Explore parameters |
+| GET, PATCH | `/api/v1/me/profile` | `game.publish` | The caller's own public profile; `{bio}` |
+| POST, DELETE | `/api/v1/me/avatar` | `game.publish` | The caller's own picture; the body is the image |
 | GET | `/api/v1/library` | `library.read` | The account's library |
 | PUT | `/api/v1/library/{idOrSlug}` | `library.manage` | Add a game (idempotent) |
 | DELETE | `/api/v1/library/{gameId}` | `library.manage` | Remove a game |
@@ -39,6 +44,8 @@ can stay human-readable without the client having to say which form it holds.
 |---|---|---|
 | `search` | – | Case-insensitive substring of the title, backed by the trigram index |
 | `sort` | `releaseDate` | `releaseDate`, `title` or `recent`; an unknown value falls back to the default rather than failing, so a newer client cannot break an older server |
+| `platform` | – | Only games with a finished build for it under a published version. An unknown name is a 422: ignoring it would answer "everything" to somebody who asked for less |
+| `category` | `game` | `game`, `other` or `all`; anything else is a 422. The default applies to Explore only: every other list returns all categories unless asked |
 | `page` | 1 | 1-based, because that is what a UI shows; the repository works in offsets |
 | `pageSize` | 20 | Clamped to 100 |
 
@@ -46,6 +53,42 @@ The response is `{ "items": [...], "total": N, "limit": L, "offset": O }`. The t
 a second `count(*)` rather than a `count(*) OVER ()` window: the window function reports zero
 for a page past the end of the result, which is exactly when the client needs the real total to
 compute its page count.
+
+Each game carries `platforms`, the platforms of its finished builds under a published version, so
+a list can say "PC only" without asking for every game's detail.
+
+### `GET /games/{idOrSlug}?platforms=`
+
+A client lists the platform names it can read, `?platforms=windows,linux,android`. Without
+`android` in that list, Android builds are left out of the answer. Launchers up to 0.1.0 reject
+the whole document when a build names a platform they do not know, so a single Android build
+would otherwise make a game impossible to open on every PC already installed.
+
+## Categories
+
+`games.category` is `game` or `other`: a tool, a wallpaper pack, a level editor. Everything else
+about the two is identical, including versions, builds, artwork and the library.
+
+Explore answers games only unless the request says otherwise. The default lives here rather than in
+the client so that launchers installed before categories existed go on showing what they always did.
+
+## Publishers
+
+A publisher is an account with **at least one public product**. Any other account id is a 404 on
+these routes, drafts and unlisted products are never counted, and no response carries an address.
+Without that rule the detail route would turn any account id into a name.
+
+- The description is at most 300 **characters**, not bytes, and may have several lines.
+- The picture follows the rules of all other images: PNG, JPEG or WebP decided from the bytes, up to
+  `media.maxBytes`, stored in the public media root under its hash. The same file may be a game's
+  cover too, so it is deleted only when neither uses it.
+- An erased account keeps its page, under the anonymous name, because its products are still there.
+  It is not in the list, and neither is a deactivated one.
+- An operator can remove description and picture together:
+  [administration.md](administration.md) §3.
+
+`/capabilities` names `catalog.categories` and `publishers.maxBioLength`. A client that finds neither
+is talking to a server without this and must not offer it.
 
 ## Visibility
 
@@ -80,8 +123,8 @@ else sees the released ones.
 | `releaseDate` | ISO `YYYY-MM-DD`, a real calendar date, 1970–9999; empty clears it |
 | `semver` | `1`, `1.2` or `1.2.3`; no leading zeros, components at most 999 999 |
 | `stage` | `demo`, `alpha`, `beta`, `release` |
-| `platform` | `windows`, `linux`, `macos` |
-| `architecture` | `x64`, `arm64` |
+| `platform` | `windows`, `linux`, `macos`, `android` |
+| `architecture` | `x64`, `arm64`; an Android build must be `arm64` |
 | build `name` | at most 100 characters after trimming; optional, and empty stays valid |
 
 Dates are validated in C++ rather than left to PostgreSQL so that a typo is a 422 naming the

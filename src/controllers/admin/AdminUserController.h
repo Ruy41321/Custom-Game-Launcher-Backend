@@ -43,6 +43,18 @@ class AdminUserController : public drogon::HttpController<AdminUserController> {
                   "launcher::filters::AdminSurfaceFilter",
                   "launcher::filters::JwtAuthFilter",
                   "launcher::filters::AdminOperatorFilter");
+    ADD_METHOD_TO(AdminUserController::profile,
+                  "/admin/api/users/{1}/profile",
+                  drogon::Get,
+                  "launcher::filters::AdminSurfaceFilter",
+                  "launcher::filters::JwtAuthFilter",
+                  "launcher::filters::AdminOperatorFilter");
+    ADD_METHOD_TO(AdminUserController::clearProfile,
+                  "/admin/api/users/{1}/profile",
+                  drogon::Delete,
+                  "launcher::filters::AdminSurfaceFilter",
+                  "launcher::filters::JwtAuthFilter",
+                  "launcher::filters::AdminOperatorFilter");
     ADD_METHOD_TO(AdminUserController::grantRole,
                   "/admin/api/users/{1}/roles/{2}",
                   drogon::Put,
@@ -87,6 +99,16 @@ class AdminUserController : public drogon::HttpController<AdminUserController> {
     setTemporaryPassword(drogon::HttpRequestPtr request,
                          std::function<void(const drogon::HttpResponsePtr&)> callback,
                          std::string userId);
+
+    /// What the account shows as a publisher.
+    drogon::Task<> profile(drogon::HttpRequestPtr request,
+                           std::function<void(const drogon::HttpResponsePtr&)> callback,
+                           std::string userId);
+
+    /// Removes the description and the picture, and nothing else.
+    drogon::Task<> clearProfile(drogon::HttpRequestPtr request,
+                                std::function<void(const drogon::HttpResponsePtr&)> callback,
+                                std::string userId);
 
     drogon::Task<> grantRole(drogon::HttpRequestPtr request,
                              std::function<void(const drogon::HttpResponsePtr&)> callback,

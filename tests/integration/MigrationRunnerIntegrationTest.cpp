@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -61,6 +62,7 @@ TEST_F(MigrationRunnerIntegrationTest, CreatesTheExpectedTables) {
                               "builds",
                               "blobs",
                               "build_files",
+                              "android_build_details",
                               "patch_notes",
                               "user_games",
                               "download_events",
@@ -71,6 +73,42 @@ TEST_F(MigrationRunnerIntegrationTest, CreatesTheExpectedTables) {
                                           "') IS NOT NULL"))
             << "missing table: " << table;
     }
+}
+
+// Every other test starts from nothing, which is the one database no deployment has. This one
+// stops at the schema of 1.0, fills it, and only then applies what came after.
+TEST_F(MigrationRunnerIntegrationTest, UpgradesADatabaseThatAlreadyHoldsGames) {
+    const TemporaryDirectory released;
+    for (const auto& entry : std::filesystem::directory_iterator(LAUNCHER_MIGRATIONS_DIR)) {
+        const auto name = entry.path().filename().string();
+        if (name.substr(0, 4) <= "0008") {
+            std::filesystem::copy_file(entry.path(), released.path() / name);
+        }
+    }
+    ASSERT_TRUE(MigrationRunner(database_->connectionString(), released.path()).run().ok());
+
+    database_->exec(R"(
+        WITH u AS (
+            INSERT INTO users (email, password_hash, display_name)
+            VALUES ('old@example.test', 'x', 'Old') RETURNING id
+        ), g AS (
+            INSERT INTO games (slug, title, publisher_user_id, visibility)
+            SELECT 'old-game', 'Old game', id, 'public' FROM u RETURNING id
+        ), v AS (
+            INSERT INTO game_versions (game_id, semver, version_major, published_at)
+            SELECT id, '1', 1, now() FROM g RETURNING id
+        )
+        INSERT INTO builds (game_version_id, platform) SELECT id, 'windows' FROM v)");
+
+    const auto upgraded = repositoryRunner().run();
+
+    ASSERT_TRUE(upgraded.ok()) << upgraded.error().detail;
+    EXPECT_GE(upgraded.value().applied, 1U);
+    EXPECT_TRUE(
+        database_->scalarBool("SELECT count(*) = 1 FROM builds WHERE platform = 'windows'"));
+    EXPECT_TRUE(database_->scalarBool("SELECT count(*) = 1 FROM games WHERE slug = 'old-game'"));
+    database_->exec("INSERT INTO builds (game_version_id, platform, architecture)"
+                    " SELECT id, 'android', 'arm64' FROM game_versions");
 }
 
 TEST_F(MigrationRunnerIntegrationTest, SeedsTheSystemRolesAndTheirPermissions) {

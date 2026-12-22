@@ -224,8 +224,8 @@ TEST(CatalogServiceTest, HidesADraftFromEverybodyButItsPublisher) {
     CatalogFixture fixture;
     const auto draft = fixture.seedGame(GameVisibility::Draft);
 
-    const auto stranger = drogon::sync_wait(fixture.service.gameDetail(player(), draft.id));
-    const auto owner = drogon::sync_wait(fixture.service.gameDetail(publisher(), draft.id));
+    const auto stranger = drogon::sync_wait(fixture.service.gameDetail(player(), draft.id, true));
+    const auto owner = drogon::sync_wait(fixture.service.gameDetail(publisher(), draft.id, true));
 
     ASSERT_FALSE(stranger.ok());
     EXPECT_EQ(stranger.error().code, ErrorCode::NotFound);
@@ -236,7 +236,7 @@ TEST(CatalogServiceTest, ServesAnUnlistedGameToAnybodyHoldingItsIdentifier) {
     CatalogFixture fixture;
     const auto unlisted = fixture.seedGame(GameVisibility::Unlisted);
 
-    const auto detail = drogon::sync_wait(fixture.service.gameDetail(player(), unlisted.id));
+    const auto detail = drogon::sync_wait(fixture.service.gameDetail(player(), unlisted.id, true));
 
     EXPECT_TRUE(detail.ok()) << detail.error().detail;
 }
@@ -297,8 +297,8 @@ TEST(CatalogServiceTest, GameDetailHidesUnpublishedVersionsFromPlayers) {
     draft.semver = "1.1";
     fixture.versions.seed(draft);
 
-    const auto asPlayer = drogon::sync_wait(fixture.service.gameDetail(player(), game.id));
-    const auto asOwner = drogon::sync_wait(fixture.service.gameDetail(publisher(), game.id));
+    const auto asPlayer = drogon::sync_wait(fixture.service.gameDetail(player(), game.id, true));
+    const auto asOwner = drogon::sync_wait(fixture.service.gameDetail(publisher(), game.id, true));
 
     ASSERT_TRUE(asPlayer.ok());
     ASSERT_TRUE(asOwner.ok());

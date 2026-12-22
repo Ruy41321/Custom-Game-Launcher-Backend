@@ -20,6 +20,7 @@
 #include "repositories/ILibraryRepository.h"
 #include "repositories/IMediaRepository.h"
 #include "repositories/IPatchNoteRepository.h"
+#include "repositories/IPublisherRepository.h"
 #include "repositories/IRefreshTokenRepository.h"
 #include "repositories/IRoleRepository.h"
 #include "repositories/IUploadSessionRepository.h"
@@ -37,6 +38,7 @@
 #include "services/MediaService.h"
 #include "services/PasswordHasher.h"
 #include "services/PatchNoteService.h"
+#include "services/PublisherService.h"
 #include "services/RetentionService.h"
 #include "services/TokenService.h"
 #include "services/UploadService.h"
@@ -82,6 +84,8 @@ class AppContext {
     const services::AnalyticsService& analyticsService() const;
 
     const services::MediaService& mediaService() const;
+
+    const services::PublisherService& publisherService() const;
 
     const services::PatchNoteService& patchNoteService() const;
 
@@ -142,6 +146,7 @@ class AppContext {
     std::unique_ptr<repositories::ILibraryRepository> library_;
     std::unique_ptr<repositories::IMediaRepository> media_;
     std::unique_ptr<repositories::IPatchNoteRepository> patchNotes_;
+    std::unique_ptr<repositories::IPublisherRepository> publishers_;
     std::unique_ptr<repositories::IAdminUserRepository> adminUsers_;
     std::unique_ptr<repositories::IAnalyticsRepository> analytics_;
     std::unique_ptr<repositories::IAuditRepository> audit_;
@@ -160,6 +165,7 @@ class AppContext {
     std::unique_ptr<services::AdminUserService> adminUserService_;
     std::unique_ptr<services::AnalyticsService> analyticsService_;
     std::unique_ptr<services::MediaService> mediaService_;
+    std::unique_ptr<services::PublisherService> publisherService_;
     std::unique_ptr<services::PatchNoteService> patchNoteService_;
     std::unique_ptr<services::UploadService> uploadService_;
     std::unique_ptr<services::DownloadService> downloadService_;

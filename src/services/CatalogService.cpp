@@ -100,6 +100,7 @@ drogon::Task<Result<Game>> CatalogService::createGame(Actor actor,
     game.description = command.description;
     game.releaseDate = domain::trim(command.releaseDate);
     game.visibility = command.visibility;
+    game.category = command.category;
     game.publisherUserId = actor.userId;
     game.slug = domain::trim(command.slug);
 
@@ -209,8 +210,8 @@ drogon::Task<Result<Game>> CatalogService::editableGame(Actor actor, std::string
     co_return game;
 }
 
-drogon::Task<Result<domain::GameDetail>> CatalogService::gameDetail(Actor actor,
-                                                                    std::string idOrSlug) const {
+drogon::Task<Result<domain::GameDetail>>
+CatalogService::gameDetail(Actor actor, std::string idOrSlug, bool includeAndroid) const {
     if (!actor.can(domain::permissions::GAME_READ)) {
         co_return Result<domain::GameDetail>::failure(ErrorCode::Forbidden,
                                                       "you cannot browse the catalog");
@@ -234,6 +235,11 @@ drogon::Task<Result<domain::GameDetail>> CatalogService::gameDetail(Actor actor,
         versionIds.push_back(version.id);
     }
     detail.builds = co_await builds_.listForVersions(std::move(versionIds));
+    if (!includeAndroid) {
+        std::erase_if(detail.builds, [](const domain::Build& build) {
+            return build.platform == domain::BuildPlatform::Android;
+        });
+    }
     detail.media = co_await media_.listForGame(detail.game.id);
 
     detail.inLibrary = co_await library_.contains(actor.userId, detail.game.id);
@@ -370,6 +376,15 @@ CatalogService::createBuild(Actor actor, std::string gameId, CreateBuildCommand 
     // somebody else's version by pairing it with a game they do own.
     if (!version.has_value() || version->gameId != game.value().id) {
         co_return Result<domain::Build>::failure(ErrorCode::NotFound, "no such version");
+    }
+
+    // An APK covering several architectures is still one file and is published as arm64, which is
+    // what every current phone runs. A second Android build per version would leave the client
+    // choosing between two files with the same package.
+    if (command.platform == domain::BuildPlatform::Android &&
+        command.architecture != domain::BuildArchitecture::Arm64) {
+        co_return Result<domain::Build>::failure(ErrorCode::InvalidInput,
+                                                 "an android build must be arm64");
     }
 
     command.name = domain::trim(command.name);

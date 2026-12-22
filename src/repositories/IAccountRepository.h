@@ -2,6 +2,7 @@
 
 #include <drogon/utils/coroutine.h>
 
+#include <optional>
 #include <string>
 
 #include "domain/AuditEntry.h"
@@ -16,6 +17,12 @@ struct ErasedIdentity {
     std::string displayName;
     std::string passwordHash;
     std::string reason;
+};
+
+/// What the statement could not finish by itself.
+struct ErasedAccount {
+    /// The file behind the publisher's picture, empty when there was none.
+    std::string avatarStorageKey;
 };
 
 /// What an account can do to itself. Today that is exactly one thing: ask to be erased.
@@ -36,9 +43,9 @@ class IAccountRepository {
     /// from the download events it produced — all in one statement, alongside the audit entry
     /// and the `account_deletion_requests` row that records the request was carried out.
     ///
-    /// False when no account had that id, or when it was already erased. Both are the same
+    /// Nullopt when no account had that id, or when it was already erased. Both are the same
     /// answer to the caller and neither records anything.
-    virtual drogon::Task<bool>
+    virtual drogon::Task<std::optional<ErasedAccount>>
     erase(std::string userId, ErasedIdentity identity, domain::NewAuditEntry audit) const = 0;
 };
 

@@ -4,11 +4,13 @@
 #include <drogon/HttpResponse.h>
 #include <json/json.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "domain/Actor.h"
 #include "domain/Catalog.h"
+#include "domain/Publisher.h"
 #include "repositories/IGameRepository.h"
 #include "repositories/IPatchNoteRepository.h"
 
@@ -30,6 +32,8 @@ drogon::HttpResponsePtr noContentResponse(const drogon::HttpRequestPtr& request)
 
 Json::Value gameToJson(const domain::Game& game);
 
+Json::Value publisherToJson(const domain::PublisherProfile& profile);
+
 Json::Value mediaToJson(const domain::GameMedia& media);
 
 Json::Value versionToJson(const domain::GameVersion& version);
@@ -46,6 +50,10 @@ Json::Value gamePageToJson(const repositories::GamePage& page, int limit, int of
 
 /// Reads `search`, `sort`, `page` and `pageSize` from the query string. Unknown sort keys fall
 /// back to the default rather than failing: a stale client should still get a catalog.
-repositories::GameQuery gameQueryOf(const drogon::HttpRequestPtr& request);
+///
+/// `category` is `game`, `other` or `all`. Absent, it means `whenUnasked`, which is where Explore
+/// differs from every other list.
+repositories::GameQuery gameQueryOf(const drogon::HttpRequestPtr& request,
+                                    std::optional<domain::GameCategory> whenUnasked = std::nullopt);
 
 } // namespace launcher::controllers::v1

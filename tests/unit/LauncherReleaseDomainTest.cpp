@@ -154,6 +154,7 @@ TEST(LauncherReleaseDomainTest, ParsesOnlyTheNamesItSerialises) {
     EXPECT_EQ(parseReleasePlatform("windows"), ReleasePlatform::Windows);
     EXPECT_EQ(parseReleasePlatform("linux"), ReleasePlatform::Linux);
     EXPECT_EQ(parseReleasePlatform("macos"), ReleasePlatform::MacOS);
+    EXPECT_EQ(parseReleasePlatform("android"), ReleasePlatform::Android);
     // The runtime identifier, not the platform name: a real mistake to make, and one that must
     // not silently resolve to something.
     EXPECT_FALSE(parseReleasePlatform("osx").has_value());
@@ -170,8 +171,10 @@ TEST(LauncherReleaseDomainTest, EveryNameRoundTrips) {
     for (const auto channel : {ReleaseChannel::Stable, ReleaseChannel::Beta}) {
         EXPECT_EQ(parseReleaseChannel(launcher::domain::nameFor(channel)), channel);
     }
-    for (const auto platform :
-         {ReleasePlatform::Windows, ReleasePlatform::Linux, ReleasePlatform::MacOS}) {
+    for (const auto platform : {ReleasePlatform::Windows,
+                                ReleasePlatform::Linux,
+                                ReleasePlatform::MacOS,
+                                ReleasePlatform::Android}) {
         EXPECT_EQ(parseReleasePlatform(launcher::domain::nameFor(platform)), platform);
     }
     for (const auto arch : {ReleaseArch::X64, ReleaseArch::Arm64}) {

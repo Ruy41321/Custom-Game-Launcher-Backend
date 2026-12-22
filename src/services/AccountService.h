@@ -9,6 +9,7 @@
 #include "repositories/IAccountRepository.h"
 #include "repositories/IAdminUserRepository.h"
 #include "repositories/IUserRepository.h"
+#include "services/MediaReclaimer.h"
 #include "services/PasswordHasher.h"
 
 namespace launcher::services {
@@ -43,7 +44,8 @@ class AccountService {
     AccountService(const repositories::IUserRepository& users,
                    const repositories::IAccountRepository& accounts,
                    const repositories::IAdminUserRepository& administrators,
-                   const IPasswordHasher& passwordHasher);
+                   const IPasswordHasher& passwordHasher,
+                   MediaReclaimer pictures);
 
     drogon::Task<common::VoidResult> erase(domain::Actor actor, EraseAccountCommand command) const;
 
@@ -54,6 +56,7 @@ class AccountService {
     /// because nothing but the command line repairs an empty administrator list.
     const repositories::IAdminUserRepository& administrators_;
     const IPasswordHasher& passwordHasher_;
+    MediaReclaimer pictures_;
 };
 
 } // namespace launcher::services

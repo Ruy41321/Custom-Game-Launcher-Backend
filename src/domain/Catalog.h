@@ -8,6 +8,7 @@
 
 #include "common/Result.h"
 #include "domain/Actor.h"
+#include "domain/AndroidBuild.h"
 #include "domain/Media.h"
 #include "domain/Semver.h"
 
@@ -17,18 +18,22 @@ namespace launcher::domain {
 /// the same lowercase string in all three places — database, API and client — so there is
 /// exactly one spelling to agree on.
 enum class GameVisibility { Draft, Unlisted, Public };
+/// What a product is. Explore shows games unless asked for more.
+enum class GameCategory { Game, Other };
 enum class BuildStage { Demo, Alpha, Beta, Release };
-enum class BuildPlatform { Windows, Linux, MacOS };
+enum class BuildPlatform { Windows, Linux, MacOS, Android };
 enum class BuildArchitecture { X64, Arm64 };
 enum class BuildStatus { Uploading, Ready, Failed };
 
 const char* toString(GameVisibility value);
+const char* toString(GameCategory value);
 const char* toString(BuildStage value);
 const char* toString(BuildPlatform value);
 const char* toString(BuildArchitecture value);
 const char* toString(BuildStatus value);
 
 std::optional<GameVisibility> parseGameVisibility(std::string_view value);
+std::optional<GameCategory> parseGameCategory(std::string_view value);
 std::optional<BuildStage> parseBuildStage(std::string_view value);
 std::optional<BuildPlatform> parseBuildPlatform(std::string_view value);
 std::optional<BuildArchitecture> parseBuildArchitecture(std::string_view value);
@@ -67,12 +72,16 @@ struct Game {
     std::string publisherDisplayName;
     std::string releaseDate; ///< `YYYY-MM-DD`, empty when the publisher has not set one
     GameVisibility visibility{GameVisibility::Draft};
+    GameCategory category{GameCategory::Game};
     std::string createdAt;
     std::string updatedAt;
     /// Storage key of the cover image, empty when the publisher has not uploaded one. Carried
     /// on the game itself because Explore needs one picture per card and nothing else; the
     /// full media list is only worth a query on the detail page.
     std::string coverStorageKey;
+    /// What this game can be installed on: the platforms of its finished builds under a
+    /// published version. Lets a list say "PC only" without asking for every game's detail.
+    std::vector<BuildPlatform> platforms;
 };
 
 struct NewGame {
@@ -83,6 +92,7 @@ struct NewGame {
     std::string publisherUserId;
     std::string releaseDate;
     GameVisibility visibility{GameVisibility::Draft};
+    GameCategory category{GameCategory::Game};
 };
 
 /// A partial update. An absent field is left untouched; this is what lets the API expose
@@ -93,8 +103,11 @@ struct GameUpdate {
     std::optional<std::string> description;
     std::optional<std::string> releaseDate; ///< empty string clears the date
     std::optional<GameVisibility> visibility;
+    std::optional<GameCategory> category;
 
-    bool empty() const { return !title && !summary && !description && !releaseDate && !visibility; }
+    bool empty() const {
+        return !title && !summary && !description && !releaseDate && !visibility && !category;
+    }
 };
 
 /// May see that a game exists. A draft is visible only to its publisher and to an operator,
@@ -163,6 +176,8 @@ struct Build {
     std::string defaultLaunchArgs;
     std::string createdAt;
     std::string readyAt;
+    /// Present on a finished Android build and on nothing else.
+    std::optional<AndroidPackage> android;
 };
 
 struct NewBuild {
@@ -176,11 +191,15 @@ struct NewBuild {
 /// never walk build → version → game themselves.
 struct BuildOwnership {
     std::string buildId;
+    BuildPlatform platform{BuildPlatform::Windows};
     std::string gameVersionId;
     std::string gameId;
     std::string publisherUserId;
     GameVisibility visibility{GameVisibility::Draft};
     BuildStatus status{BuildStatus::Uploading};
+    int versionMajor{0};
+    int versionMinor{0};
+    int versionPatch{0};
     /// Whether the version this build hangs off has been published. It is here because
     /// authorization needs it: a public game may perfectly well carry a version nobody has
     /// released yet, and without this the check could only ask about the game. The default is

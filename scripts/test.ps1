@@ -123,7 +123,7 @@ try {
         }
     }
 
-    $ctest = 'ctest --test-dir build --output-on-failure'
+    $ctest = 'ctest --test-dir build --output-on-failure --parallel 8'
     if ($Unit -and -not $Integration) { $ctest += ' -L unit' }
     if ($Integration -and -not $Unit) { $ctest += ' -L integration' }
     if ($Filter) { $ctest += " -R '$Filter'" }
