@@ -81,6 +81,9 @@ std::optional<ReleasePlatform> parseReleasePlatform(std::string_view value) {
     if (value == "macos") {
         return ReleasePlatform::MacOS;
     }
+    if (value == "android") {
+        return ReleasePlatform::Android;
+    }
     return std::nullopt;
 }
 
@@ -112,6 +115,8 @@ const char* nameFor(ReleasePlatform platform) {
         return "linux";
     case ReleasePlatform::MacOS:
         return "macos";
+    case ReleasePlatform::Android:
+        return "android";
     }
     return "windows";
 }

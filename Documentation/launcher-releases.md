@@ -117,6 +117,10 @@ must not shift if jsoncpp ever changes how it emits an escape. The escaper is sh
 two (`domain/CanonicalJson.h`), because two documents whose hashes depend on identical output
 must not be able to drift apart.
 
+`platform` is `windows`, `linux`, `macos` or `android`. An Android release is an APK, stored and
+served under the same `.zip` name as every other artifact: the name is the content address, and
+nothing reads the extension.
+
 The route serves **exactly these bytes**, and a client checks the signature over what arrived.
 Neither side reproduces a canonical form of its own.
 

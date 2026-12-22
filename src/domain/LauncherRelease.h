@@ -22,11 +22,12 @@ enum class ReleaseChannel {
     Beta,
 };
 
-/// The three operating systems the client is published for.
+/// The systems a launcher can be published for. An Android release is an APK.
 enum class ReleasePlatform {
     Windows,
     Linux,
     MacOS,
+    Android,
 };
 
 enum class ReleaseArch {

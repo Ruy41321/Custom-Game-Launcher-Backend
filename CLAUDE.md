@@ -1137,6 +1137,7 @@ Step 1 of the Android player client. The reasoning is **D66**, the contract is i
   constraints (`btree_gist`, a trusted extension)
 - ✅ The manifest route takes `android`, the build returns it, Explore filters by `platform`, a
   game lists its `platforms`, and `/capabilities` lists `builds.platforms`
+- ✅ Launcher releases accept `android`, with the APK as the artifact, served to Android only
 - ✅ `GET /games/{id}` hides Android builds from a client that did not ask for them
 - ✅ An upgrade test migrates a populated 1.0 schema, which no other test did
 - ✅ Unit tests run in parallel; integration tests hold a `RESOURCE_LOCK`, because the harness
