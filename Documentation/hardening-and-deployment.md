@@ -270,6 +270,9 @@ credentials in the clear.
 
   A journal file goes only once everything in it is old, which is why it needs the second line. This
   covers every service on the host, its own sign-in records included.
+
+  Debian and Ubuntu write the same lines a second time, to `/var/log/syslog`, for up to five weeks:
+  `rotate 3` instead of `rotate 4` in `/etc/logrotate.d/rsyslog` makes it four.
 - **Automatic retention** of builds is a *product* gap rather than a deployment one, and is
   described in [storage-lifecycle.md](storage-lifecycle.md).
 
