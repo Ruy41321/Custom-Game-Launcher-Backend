@@ -3,6 +3,7 @@
 #include <drogon/utils/coroutine.h>
 
 #include <chrono>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
@@ -141,6 +142,12 @@ class AuthService {
                                                             std::string currentPassword,
                                                             std::string newPassword,
                                                             ClientContext client) const;
+
+    /// Drops the sessions and the mailed links that have expired, whether or not they were
+    /// used. A session row carries the address and the program somebody signed in from, so
+    /// this is what bounds how long the server remembers them. Driven by a timer; returns how
+    /// many rows went.
+    drogon::Task<std::size_t> sweepExpiredTokens() const;
 
   private:
     drogon::Task<AuthTokens> issueSession(domain::User user,

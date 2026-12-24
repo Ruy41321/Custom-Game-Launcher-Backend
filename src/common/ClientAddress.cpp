@@ -1,5 +1,6 @@
 #include "common/ClientAddress.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdint>
 #include <optional>
@@ -119,6 +120,26 @@ std::string resolveClientAddress(std::string peer,
     // proxy throttles the proxy, which is at least true, where trusting an unverifiable string
     // would let one caller wear any address it liked.
     return peer;
+}
+
+std::string maskedForLog(std::string_view address) {
+    if (const auto dot = address.rfind('.'); dot != std::string_view::npos) {
+        return std::string(address.substr(0, dot)) + ".0";
+    }
+
+    auto end = address.find("::");
+    std::size_t colon = std::string_view::npos;
+    for (int group = 0; group < 3; ++group) {
+        colon = address.find(':', colon == std::string_view::npos ? 0 : colon + 1);
+        if (colon == std::string_view::npos) {
+            break;
+        }
+    }
+    end = std::min(end, colon);
+    if (end == std::string_view::npos) {
+        return "unknown";
+    }
+    return std::string(address.substr(0, end)) + "::";
 }
 
 } // namespace launcher::common

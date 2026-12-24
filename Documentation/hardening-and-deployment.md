@@ -255,7 +255,21 @@ credentials in the clear.
 - **Backups**: the database and `/data/blobs` are the state that matters; artwork is
   content-addressed and re-uploadable, blobs are not.
 - **Secret storage**: `.env` on the host, mode 0600, not in version control.
-- **Log rotation**: `/var/log/launcher` grows; spdlog rotates by size, the volume does not.
+- **Logs**: the containers keep 30 MB of output each and `/var/log/launcher` 60 MB, oldest first.
+  Neither holds a visitor's full address: the API writes only the network part of one, and the file
+  server sees the proxy's. **The reverse proxy is where full addresses are**, and nothing here can
+  bound it. The launcher's privacy policy says 30 days, so the host has to. With a proxy that
+  logs to the systemd journal, as Caddy does:
+
+  ```ini
+  # /etc/systemd/journald.conf.d/retention.conf, then: systemctl restart systemd-journald
+  [Journal]
+  MaxRetentionSec=29day
+  MaxFileSec=1day
+  ```
+
+  A journal file goes only once everything in it is old, which is why it needs the second line. This
+  covers every service on the host, its own sign-in records included.
 - **Automatic retention** of builds is a *product* gap rather than a deployment one, and is
   described in [storage-lifecycle.md](storage-lifecycle.md).
 

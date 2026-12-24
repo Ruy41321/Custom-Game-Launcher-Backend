@@ -8,6 +8,7 @@
 namespace {
 
 using launcher::common::isTrustedProxy;
+using launcher::common::maskedForLog;
 using launcher::common::resolveClientAddress;
 
 const std::vector<std::string> NO_PROXIES{};
@@ -101,4 +102,23 @@ TEST(ClientAddressTest, FallsBackToThePeerWhenEveryHopIsAProxy) {
 
     EXPECT_EQ(resolveClientAddress("10.0.0.5", "10.0.0.6", trusted), "10.0.0.5");
     EXPECT_EQ(resolveClientAddress("10.0.0.5", "", trusted), "10.0.0.5");
+}
+
+// ---------------------------------------------------------------------------
+// What of an address reaches a log
+// ---------------------------------------------------------------------------
+
+TEST(ClientAddressTest, ALogGetsTheNetworkAndNotTheMachine) {
+    EXPECT_EQ(maskedForLog("203.0.113.7"), "203.0.113.0");
+    EXPECT_EQ(maskedForLog("::ffff:203.0.113.7"), "::ffff:203.0.113.0");
+    EXPECT_EQ(maskedForLog("2001:db8:1:2:3:4:5:6"), "2001:db8:1::");
+    EXPECT_EQ(maskedForLog("2001:db8:1:2::6"), "2001:db8:1::");
+    EXPECT_EQ(maskedForLog("2001:db8::6"), "2001:db8::");
+    EXPECT_EQ(maskedForLog("fe80::1:2"), "fe80::");
+    EXPECT_EQ(maskedForLog("::1"), "::");
+}
+
+TEST(ClientAddressTest, ALogGetsNothingOfWhatIsNotAnAddress) {
+    EXPECT_EQ(maskedForLog(""), "unknown");
+    EXPECT_EQ(maskedForLog("somebody"), "unknown");
 }

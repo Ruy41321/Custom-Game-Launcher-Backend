@@ -75,6 +75,7 @@
     "refreshTokenTtlSeconds": 2592000,
     "emailVerificationTtlSeconds": 86400,
     "passwordResetTtlSeconds": 3600,
+    "tokenSweepIntervalSeconds": ${TOKEN_SWEEP_INTERVAL:-3600},
     "requireVerifiedEmail": ${REQUIRE_VERIFIED_EMAIL:-false}
   },
 

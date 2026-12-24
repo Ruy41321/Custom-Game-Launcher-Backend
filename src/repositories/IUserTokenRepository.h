@@ -3,6 +3,7 @@
 #include <drogon/utils/coroutine.h>
 
 #include <chrono>
+#include <cstddef>
 #include <optional>
 #include <string>
 
@@ -35,6 +36,9 @@ class IUserTokenRepository {
     /// Invalidates outstanding tokens of a purpose, e.g. after a successful password reset.
     virtual drogon::Task<void> invalidateAll(std::string userId,
                                              UserTokenPurpose purpose) const = 0;
+
+    /// Housekeeping for expired rows; returns how many were removed.
+    virtual drogon::Task<std::size_t> deleteExpired() const = 0;
 };
 
 } // namespace launcher::repositories

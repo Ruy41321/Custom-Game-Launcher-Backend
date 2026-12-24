@@ -475,4 +475,10 @@ drogon::Task<void> PgUserTokenRepository::invalidateAll(std::string userId,
     co_return;
 }
 
+drogon::Task<std::size_t> PgUserTokenRepository::deleteExpired() const {
+    const auto rows =
+        co_await database_->execSqlCoro("DELETE FROM user_tokens WHERE expires_at <= now()");
+    co_return rows.affectedRows();
+}
+
 } // namespace launcher::repositories::postgres
