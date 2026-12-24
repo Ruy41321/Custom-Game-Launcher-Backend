@@ -1154,11 +1154,12 @@ The reasoning is **D67**, the contract is in [Documentation/catalog.md](Document
 
 ### Data retention — 2026-12-24
 
-The reasoning is **D68**. Local on `feat/data-retention`, **not deployed**. 863 tests.
+The reasoning is **D68**. On `feat/data-retention`, deployed the same day and
+not pushed. 863 tests.
 
 - ✅ Expired sessions and links are swept every `TOKEN_SWEEP_INTERVAL` seconds
 - ✅ Addresses in the log are masked; container logs are capped in `docker-compose.yml`
-- ⬜ On the server: the deploy, and the journal limit of hardening-and-deployment.md section 6.4
+- ✅ On the server: the deploy, and the log limits of hardening-and-deployment.md section 6.4
 
 ---
 
