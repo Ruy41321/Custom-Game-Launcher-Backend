@@ -27,10 +27,13 @@ inline constexpr const char* ROLE_REVOKED = "user.role.revoked";
 inline constexpr const char* USER_ERASED = "user.erased";
 /// An operator removed a publisher's description and picture.
 inline constexpr const char* USER_PROFILE_CLEARED = "user.profile.cleared";
+inline constexpr const char* GAME_FEATURED = "game.featured";
+inline constexpr const char* GAME_UNFEATURED = "game.unfeatured";
 } // namespace auditActions
 
 namespace auditEntities {
 inline constexpr const char* USER = "user";
+inline constexpr const char* GAME = "game";
 } // namespace auditEntities
 
 /// One recorded administrative action.

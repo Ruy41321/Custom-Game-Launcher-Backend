@@ -26,6 +26,7 @@ struct CreateGameCommand {
     std::string releaseDate;
     domain::GameVisibility visibility{domain::GameVisibility::Draft};
     domain::GameCategory category{domain::GameCategory::Game};
+    std::vector<std::string> tags;
 };
 
 struct CreateVersionCommand {
@@ -61,6 +62,11 @@ class CatalogService {
 
     drogon::Task<common::Result<domain::Game>>
     updateGame(domain::Actor actor, std::string gameId, domain::GameUpdate changes) const;
+
+    /// Puts a game forward at the top of Explore, or takes it back. The operator's alone: a
+    /// publisher who could feature their own game would, and so would every other one.
+    drogon::Task<common::Result<domain::Game>>
+    setFeatured(domain::Actor actor, std::string idOrSlug, bool featured) const;
 
     /// Accepts either a uuid or a slug, so a catalog URL can be human-readable.
     ///

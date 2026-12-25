@@ -27,6 +27,7 @@ second set of visibility rules to keep correct for no gain. Every response carri
 | DELETE | `/api/v1/games/{id}/versions/{versionId}` | `game.publish` + ownership | Remove the version and its builds |
 | POST | `/api/v1/games/{id}/versions/{versionId}/builds` | `build.upload` + ownership | Create a build |
 | GET | `/api/v1/publishers` | `game.read` | Everybody with something public, by name, searchable and paged |
+| PUT, DELETE | `/api/v1/games/{idOrSlug}/featured` | `admin.games.manage` | Put a game forward, or take it back |
 | GET | `/api/v1/publishers/{id}` | `game.read` | One publisher: name, description, picture, product counts |
 | GET | `/api/v1/publishers/{id}/products` | `game.read` | Their public products; takes the Explore parameters |
 | GET, PATCH | `/api/v1/me/profile` | `game.publish` | The caller's own public profile; `{bio}` |
@@ -46,6 +47,8 @@ can stay human-readable without the client having to say which form it holds.
 | `sort` | `releaseDate` | `releaseDate`, `title` or `recent`; an unknown value falls back to the default rather than failing, so a newer client cannot break an older server |
 | `platform` | – | Only games with a finished build for it under a published version. An unknown name is a 422: ignoring it would answer "everything" to somebody who asked for less |
 | `category` | `game` | `game`, `other` or `all`; anything else is a 422. The default applies to Explore only: every other list returns all categories unless asked |
+| `tags` | â€“ | Comma-separated; only games carrying **every** one. An unknown name is a 422 |
+| `featured` | â€“ | `true` lists only the featured games, the latest choice first whatever `sort` says |
 | `page` | 1 | 1-based, because that is what a UI shows; the repository works in offsets |
 | `pageSize` | 20 | Clamped to 100 |
 
@@ -71,6 +74,21 @@ about the two is identical, including versions, builds, artwork and the library.
 
 Explore answers games only unless the request says otherwise. The default lives here rather than in
 the client so that launchers installed before categories existed go on showing what they always did.
+
+## Tags
+
+What kind of game it is: `rpg`, `co-op`, `pixel-art`. A publisher sends `tags` when creating or
+editing a game, at most ten, and the list replaces the one before. The names come from a fixed list
+in `src/domain/GameTag.cpp`, published as `catalog.tags` in `/capabilities`, because a filter only
+works when two publishers mean the same thing by the same word. A client translates the names, so
+one may be added and none may be renamed.
+
+## Featured games
+
+`PUT /games/{idOrSlug}/featured` puts a game at the top of Explore and `DELETE` takes it back. It
+needs `admin.games.manage` even for the game's own publisher, who could otherwise put every game of
+theirs there. Only a public game can be featured, and one that stops being public leaves the list by
+itself. Both are written to the audit log.
 
 ## Publishers
 

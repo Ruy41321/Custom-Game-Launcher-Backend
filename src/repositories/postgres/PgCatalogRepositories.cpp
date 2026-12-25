@@ -18,6 +18,7 @@ constexpr const char* GAME_COLUMNS = R"(
     u.display_name AS publisher_display_name,
     COALESCE(to_char(g.release_date, 'YYYY-MM-DD'), '') AS release_date,
     g.visibility::text AS visibility, g.category::text AS category,
+    array_to_string(g.tags, ',') AS tags, (g.featured_at IS NOT NULL) AS featured,
     to_char(g.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
     to_char(g.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
     -- A correlated subquery rather than a join, so that every existing query picks the cover
@@ -112,8 +113,9 @@ domain::PatchNote mapPatchNote(const drogon::orm::Row& row) {
     return note;
 }
 
-/// Unpacks a `string_agg(..., ',')`. Safe for the two things it is used on: storage keys, which
-/// MediaStore mints as `ab/cd/<64 hex>.<ext>`, and platform names. Neither can hold a comma.
+/// Unpacks a `string_agg(..., ',')`. Safe for the things it is used on: storage keys, which
+/// MediaStore mints as `ab/cd/<64 hex>.<ext>`, platform names, and tags from the fixed list. None
+/// can hold a comma.
 std::vector<std::string> splitCommaList(const std::string& packed) {
     std::vector<std::string> items;
     std::istringstream stream(packed);
@@ -124,6 +126,14 @@ std::vector<std::string> splitCommaList(const std::string& packed) {
         }
     }
     return items;
+}
+
+std::string joinCommaList(const std::vector<std::string>& items) {
+    std::string packed;
+    for (const auto& item : items) {
+        packed += packed.empty() ? item : "," + item;
+    }
+    return packed;
 }
 
 std::optional<domain::AndroidPackage> parseAndroidPackage(const std::string& text) {
@@ -164,6 +174,8 @@ domain::Game mapGame(const drogon::orm::Row& row) {
             game.platforms.push_back(*platform);
         }
     }
+    game.tags = splitCommaList(row["tags"].as<std::string>());
+    game.featured = row["featured"].as<bool>();
     return game;
 }
 
@@ -257,9 +269,9 @@ drogon::Task<Result<domain::Game>> PgGameRepository::create(domain::NewGame game
             WITH inserted AS (
                 INSERT INTO games
                     (slug, title, summary, description, publisher_user_id, release_date, visibility,
-                     category)
+                     category, tags)
                 VALUES ($1, $2, $3, $4, $5::uuid, NULLIF($6, '')::date, $7::game_visibility,
-                        $8::game_category)
+                        $8::game_category, string_to_array($9, ','))
                 ON CONFLICT (slug) DO NOTHING
                 RETURNING *
             )
@@ -272,7 +284,8 @@ drogon::Task<Result<domain::Game>> PgGameRepository::create(domain::NewGame game
         game.publisherUserId,
         game.releaseDate,
         std::string(domain::toString(game.visibility)),
-        std::string(domain::toString(game.category)));
+        std::string(domain::toString(game.category)),
+        joinCommaList(game.tags));
 
     if (rows.empty()) {
         co_return Result<domain::Game>::failure(ErrorCode::Conflict,
@@ -291,6 +304,10 @@ PgGameRepository::update(std::string id, domain::GameUpdate changes) const {
     if (changes.category.has_value()) {
         category = domain::toString(*changes.category);
     }
+    std::optional<std::string> tags;
+    if (changes.tags.has_value()) {
+        tags = joinCommaList(*changes.tags);
+    }
 
     const auto rows = co_await database_->execSqlCoro(
         std::string(R"(
@@ -303,7 +320,8 @@ PgGameRepository::update(std::string id, domain::GameUpdate changes) const {
                                         WHEN $5 = '' THEN NULL
                                         ELSE $5::date END,
                     visibility = COALESCE($6::game_visibility, visibility),
-                    category = COALESCE($7::game_category, category)
+                    category = COALESCE($7::game_category, category),
+                    tags = COALESCE(string_to_array($8, ','), tags)
                 WHERE id = $1::uuid
                 RETURNING *
             )
@@ -315,7 +333,8 @@ PgGameRepository::update(std::string id, domain::GameUpdate changes) const {
         changes.description,
         changes.releaseDate,
         visibility,
-        category);
+        category,
+        tags);
 
     if (rows.empty()) {
         co_return std::nullopt;
@@ -335,6 +354,8 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
                 WHERE v.game_id = g.id AND v.published_at IS NOT NULL
                   AND b.status = 'ready' AND b.platform = $4::build_platform))
           AND ($5::text IS NULL OR g.category = $5::game_category)
+          AND g.tags @> string_to_array($6, ',')
+          AND (NOT $7::boolean OR g.featured_at IS NOT NULL)
     )";
 
     const std::optional<std::string> publisher =
@@ -349,16 +370,20 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
     if (query.category.has_value()) {
         category = domain::toString(*query.category);
     }
+    const auto tags = joinCommaList(query.tags);
 
     const auto rows = co_await database_->execSqlCoro(
         std::string("SELECT ") + GAME_COLUMNS +
             " FROM games g JOIN users u ON u.id = g.publisher_user_id " + FILTER +
-            orderByFor(query.sort) + " LIMIT $6 OFFSET $7",
+            (query.onlyFeatured ? " ORDER BY g.featured_at DESC, g.id " : orderByFor(query.sort)) +
+            " LIMIT $8 OFFSET $9",
         query.includeUnpublished,
         publisher,
         search,
         platform,
         category,
+        tags,
+        query.onlyFeatured,
         number(query.limit),
         number(query.offset));
 
@@ -371,7 +396,9 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
         publisher,
         search,
         platform,
-        category);
+        category,
+        tags,
+        query.onlyFeatured);
 
     GamePage page;
     page.total = totals.empty() ? 0 : totals[0]["total"].as<int64_t>();
@@ -380,6 +407,26 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
         page.items.push_back(mapGame(row));
     }
     co_return page;
+}
+
+drogon::Task<>
+PgGameRepository::setFeatured(std::string id, bool featured, domain::NewAuditEntry audit) const {
+    co_await database_->execSqlCoro(R"(
+            WITH changed AS (
+                UPDATE games SET featured_at = CASE WHEN $2::boolean THEN now() END
+                WHERE id = $1::uuid AND (featured_at IS NOT NULL) <> $2::boolean
+                RETURNING id
+            )
+            INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata)
+            SELECT $3::uuid, $4, $5, id::text, $6::jsonb FROM changed
+        )",
+                                    id,
+                                    featured,
+                                    audit.actorUserId,
+                                    audit.action,
+                                    audit.entityType,
+                                    auditMetadataJson(audit.metadata));
+    co_return;
 }
 
 drogon::Task<std::optional<RemovedGame>> PgGameRepository::remove(std::string id) const {

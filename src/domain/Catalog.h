@@ -82,6 +82,10 @@ struct Game {
     /// What this game can be installed on: the platforms of its finished builds under a
     /// published version. Lets a list say "PC only" without asking for every game's detail.
     std::vector<BuildPlatform> platforms;
+    /// From the fixed list in GameTag.h, in the publisher's order.
+    std::vector<std::string> tags;
+    /// Put forward by the operator. Never the publisher's to set.
+    bool featured{false};
 };
 
 struct NewGame {
@@ -93,6 +97,7 @@ struct NewGame {
     std::string releaseDate;
     GameVisibility visibility{GameVisibility::Draft};
     GameCategory category{GameCategory::Game};
+    std::vector<std::string> tags;
 };
 
 /// A partial update. An absent field is left untouched; this is what lets the API expose
@@ -104,9 +109,11 @@ struct GameUpdate {
     std::optional<std::string> releaseDate; ///< empty string clears the date
     std::optional<GameVisibility> visibility;
     std::optional<GameCategory> category;
+    std::optional<std::vector<std::string>> tags; ///< replaces the whole list
 
     bool empty() const {
-        return !title && !summary && !description && !releaseDate && !visibility && !category;
+        return !title && !summary && !description && !releaseDate && !visibility && !category &&
+               !tags;
     }
 };
 

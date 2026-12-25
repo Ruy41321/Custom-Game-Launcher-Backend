@@ -29,6 +29,9 @@ class PgGameRepository : public IGameRepository {
 
     drogon::Task<GamePage> search(GameQuery query) const override;
 
+    drogon::Task<>
+    setFeatured(std::string id, bool featured, domain::NewAuditEntry audit) const override;
+
     drogon::Task<std::optional<RemovedGame>> remove(std::string id) const override;
 
   private:

@@ -103,6 +103,19 @@ TEST(CapabilitiesTest, ReportsTheGalleryAndAltTextLimits) {
               static_cast<Json::Int64>(launcher::domain::MAX_ALT_TEXT_LENGTH));
 }
 
+TEST(CapabilitiesTest, NamesTheTagsAPublisherMayChoose) {
+    const auto catalog = capabilitiesDocument(AppConfig{})["catalog"];
+
+    EXPECT_EQ(catalog["maxTagsPerGame"].asInt(), 10);
+    EXPECT_TRUE(catalog["featured"].asBool());
+    std::set<std::string> names;
+    for (const auto& tag : catalog["tags"]) {
+        names.insert(tag.asString());
+    }
+    EXPECT_EQ(names.size(), catalog["tags"].size()) << "a tag listed twice is a chip shown twice";
+    EXPECT_TRUE(names.contains("rpg"));
+}
+
 TEST(CapabilitiesTest, ReportsThePagingCeilingsTheCatalogClamps) {
     const auto json = capabilitiesDocument(AppConfig{});
 

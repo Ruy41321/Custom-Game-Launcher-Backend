@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -147,6 +148,89 @@ TEST(PublisherEndpointTest, ACategoryCanBeCorrectedAndAnUnknownOneIsRefused) {
     change["category"] = "tool";
     EXPECT_EQ(harness().patchJson(path, change, tokenOf(owner))->statusCode(),
               drogon::k422UnprocessableEntity);
+}
+
+// ---------------------------------------------------------------------------
+// Tags and featured games
+// ---------------------------------------------------------------------------
+
+Json::Value tagged(std::initializer_list<const char*> tags) {
+    Json::Value body;
+    body["tags"] = Json::Value(Json::arrayValue);
+    for (const auto* tag : tags) {
+        body["tags"].append(tag);
+    }
+    return body;
+}
+
+TEST(PublisherEndpointTest, TagsAreSavedAndNarrowEveryList) {
+    LAUNCHER_REQUIRE_DATABASE();
+    const auto owner = publisher();
+    const auto both = "/api/v1/games/" + publish(owner, "Numbat Both")["id"].asString();
+    const auto one = "/api/v1/games/" + publish(owner, "Numbat One")["id"].asString();
+    publish(owner, "Numbat None");
+
+    auto created = tagged({"puzzle"});
+    created["title"] = "Numbat Created";
+    created["visibility"] = "public";
+    EXPECT_EQ(bodyOf(harness().postJson("/api/v1/games", created, tokenOf(owner)))["tags"],
+              created["tags"]);
+
+    const auto saved = bodyOf(harness().patchJson(both, tagged({"rpg", "co-op"}), tokenOf(owner)));
+    EXPECT_EQ(saved["tags"], tagged({"rpg", "co-op"})["tags"]);
+    harness().patchJson(one, tagged({"rpg"}), tokenOf(owner));
+
+    const std::string search = "/api/v1/games?sort=title&search=Numbat&tags=";
+    EXPECT_EQ(titlesAt(search + "rpg", owner), (Titles{"Numbat Both", "Numbat One"}));
+    EXPECT_EQ(titlesAt(search + "rpg,co-op", owner), (Titles{"Numbat Both"}));
+    EXPECT_EQ(titlesAt(search, owner).size(), 4U);
+    EXPECT_EQ(titlesAt("/api/v1/me/games?tags=co-op", owner), (Titles{"Numbat Both"}));
+    EXPECT_EQ(harness().get(search + "nonsense", tokenOf(owner))->statusCode(),
+              drogon::k422UnprocessableEntity);
+
+    // An unrelated change leaves them alone, and an empty list clears them.
+    Json::Value unrelated;
+    unrelated["summary"] = "New words";
+    EXPECT_EQ(bodyOf(harness().patchJson(both, unrelated, tokenOf(owner)))["tags"].size(), 2U);
+    EXPECT_EQ(bodyOf(harness().patchJson(both, tagged({}), tokenOf(owner)))["tags"].size(), 0U);
+    EXPECT_EQ(harness().patchJson(both, tagged({"nonsense"}), tokenOf(owner))->statusCode(),
+              drogon::k422UnprocessableEntity);
+}
+
+TEST(PublisherEndpointTest, OnlyAnOperatorChoosesTheFeaturedGames) {
+    LAUNCHER_REQUIRE_DATABASE();
+    const auto owner = publisher();
+    const auto admin =
+        harness().createSessionWithRole(unique("curator") + "@example.test", "admin");
+    const auto first = publish(owner, "Bilby First")["id"].asString();
+    const auto second = publish(owner, "Bilby Second")["id"].asString();
+    publish(owner, "Bilby Ordinary");
+    const auto route = [](const std::string& id) { return "/api/v1/games/" + id + "/featured"; };
+    const std::string featured = "/api/v1/games?featured=true&category=all&search=Bilby";
+
+    EXPECT_EQ(harness().put(route(first), tokenOf(owner))->statusCode(), drogon::k403Forbidden);
+    EXPECT_EQ(titlesAt(featured, owner), Titles{});
+
+    EXPECT_TRUE(bodyOf(harness().put(route(first), tokenOf(admin)))["featured"].asBool());
+    harness().put(route(second), tokenOf(admin));
+    harness().put(route(second), tokenOf(admin));
+    EXPECT_EQ(titlesAt(featured, player()), (Titles{"Bilby Second", "Bilby First"}))
+        << "the latest choice comes first";
+
+    EXPECT_EQ(harness().remove(route(second), tokenOf(owner))->statusCode(), drogon::k403Forbidden);
+    EXPECT_FALSE(bodyOf(harness().remove(route(second), tokenOf(admin)))["featured"].asBool());
+    EXPECT_EQ(titlesAt(featured, player()), (Titles{"Bilby First"}));
+    EXPECT_EQ(harness().database().scalarInt(
+                  "SELECT count(*) FROM audit_log WHERE entity_type = 'game' AND entity_id = '" +
+                  second + "' AND actor_user_id = '" + idOf(admin) + "'"),
+              2)
+        << "once for each change, and nothing for the repeat";
+
+    // Withdrawn from the catalog, it leaves the front page by itself.
+    Json::Value hide;
+    hide["visibility"] = "unlisted";
+    harness().patchJson("/api/v1/games/" + first, hide, tokenOf(owner));
+    EXPECT_EQ(titlesAt(featured, player()), Titles{});
 }
 
 // ---------------------------------------------------------------------------

@@ -215,6 +215,7 @@ class FakeGameRepository : public repositories::IGameRepository {
         created.releaseDate = candidate.releaseDate;
         created.visibility = candidate.visibility;
         created.category = candidate.category;
+        created.tags = candidate.tags;
         games.push_back(created);
         co_return common::Result<domain::Game>::success(created);
     }
@@ -243,9 +244,25 @@ class FakeGameRepository : public repositories::IGameRepository {
             if (changes.category) {
                 game.category = *changes.category;
             }
+            if (changes.tags) {
+                game.tags = *changes.tags;
+            }
             co_return game;
         }
         co_return std::nullopt;
+    }
+
+    mutable std::vector<domain::NewAuditEntry> audits;
+
+    drogon::Task<>
+    setFeatured(std::string id, bool featured, domain::NewAuditEntry audit) const override {
+        for (auto& game : games) {
+            if (game.id == id && game.featured != featured) {
+                game.featured = featured;
+                audits.push_back(audit);
+            }
+        }
+        co_return;
     }
 
     drogon::Task<repositories::GamePage> search(repositories::GameQuery query) const override {

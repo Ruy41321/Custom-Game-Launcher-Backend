@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <charconv>
+#include <sstream>
 
 #include "app/AppContext.h"
 #include "app/HttpError.h"
+#include "domain/GameTag.h"
 #include "filters/JwtAuthFilter.h"
 
 namespace launcher::controllers::v1 {
@@ -93,6 +95,13 @@ Json::Value gameToJson(const domain::Game& game) {
         platforms.append(domain::toString(platform));
     }
     json["platforms"] = platforms;
+
+    Json::Value tags(Json::arrayValue);
+    for (const auto& tag : game.tags) {
+        tags.append(tag);
+    }
+    json["tags"] = tags;
+    json["featured"] = game.featured;
     return json;
 }
 
@@ -265,6 +274,18 @@ repositories::GameQuery gameQueryOf(const drogon::HttpRequestPtr& request,
                                        "category must be one of: game, other, all");
         }
     }
+
+    std::istringstream tags(request->getParameter("tags"));
+    std::string tag;
+    while (std::getline(tags, tag, ',')) {
+        if (!domain::isGameTag(tag)) {
+            throw common::ApiException(common::ErrorCode::InvalidInput,
+                                       "tags must be names listed under catalog.tags in "
+                                       "/capabilities");
+        }
+        query.tags.push_back(tag);
+    }
+    query.onlyFeatured = request->getParameter("featured") == "true";
 
     query.limit = std::clamp(
         parseInt(request->getParameter("pageSize"), repositories::DEFAULT_GAME_PAGE_SIZE),

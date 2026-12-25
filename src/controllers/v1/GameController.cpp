@@ -3,7 +3,9 @@
 #include <json/json.h>
 
 #include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "app/AppContext.h"
 #include "app/HttpError.h"
@@ -46,6 +48,33 @@ T optionalEnum(
         return fallback;
     }
     return requireEnum<T>(body, field, parse, accepted);
+}
+
+std::vector<std::string> tagsOf(const Json::Value& body) {
+    const auto& tags = body["tags"];
+    if (!tags.isArray()) {
+        throw ApiException(ErrorCode::InvalidInput, "tags must be a list of names");
+    }
+    std::vector<std::string> names;
+    for (const auto& tag : tags) {
+        if (!tag.isString()) {
+            throw ApiException(ErrorCode::InvalidInput, "tags must be a list of names");
+        }
+        names.push_back(tag.asString());
+    }
+    return names;
+}
+
+drogon::Task<> respondFeatured(drogon::HttpRequestPtr request,
+                               std::function<void(const drogon::HttpResponsePtr&)> callback,
+                               std::string idOrSlug,
+                               bool featured) {
+    auto game = co_await catalog().setFeatured(actorOf(request), std::move(idOrSlug), featured);
+    if (!game.ok()) {
+        fail(game.error());
+    }
+    callback(jsonResponse(request, gameToJson(game.value())));
+    co_return;
 }
 
 constexpr const char* VISIBILITY_VALUES = "draft, unlisted, public";
@@ -110,6 +139,9 @@ GameController::createGame(drogon::HttpRequestPtr request,
                                                               domain::GameVisibility::Draft);
     command.category = optionalEnum<domain::GameCategory>(
         body, "category", domain::parseGameCategory, CATEGORY_VALUES, domain::GameCategory::Game);
+    if (body.isMember("tags")) {
+        command.tags = tagsOf(body);
+    }
 
     auto created = co_await catalog().createGame(actorOf(request), std::move(command));
     if (!created.ok()) {
@@ -163,6 +195,9 @@ GameController::updateGame(drogon::HttpRequestPtr request,
         changes.category = requireEnum<domain::GameCategory>(
             body, "category", domain::parseGameCategory, CATEGORY_VALUES);
     }
+    if (body.isMember("tags")) {
+        changes.tags = tagsOf(body);
+    }
 
     auto updated =
         co_await catalog().updateGame(actorOf(request), std::move(idOrSlug), std::move(changes));
@@ -184,6 +219,21 @@ GameController::deleteGame(drogon::HttpRequestPtr request,
     }
 
     callback(noContentResponse(request));
+    co_return;
+}
+
+drogon::Task<> GameController::feature(drogon::HttpRequestPtr request,
+                                       std::function<void(const drogon::HttpResponsePtr&)> callback,
+                                       std::string idOrSlug) {
+    co_await respondFeatured(std::move(request), std::move(callback), std::move(idOrSlug), true);
+    co_return;
+}
+
+drogon::Task<>
+GameController::unfeature(drogon::HttpRequestPtr request,
+                          std::function<void(const drogon::HttpResponsePtr&)> callback,
+                          std::string idOrSlug) {
+    co_await respondFeatured(std::move(request), std::move(callback), std::move(idOrSlug), false);
     co_return;
 }
 

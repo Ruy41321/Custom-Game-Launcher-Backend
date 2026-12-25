@@ -2,6 +2,7 @@
 
 #include "domain/Catalog.h"
 #include "domain/CrashReport.h"
+#include "domain/GameTag.h"
 #include "domain/LauncherRelease.h"
 #include "domain/Manifest.h"
 #include "domain/Media.h"
@@ -90,6 +91,15 @@ Json::Value capabilitiesDocument(const AppConfig& config) {
         categories.append(domain::toString(category));
     }
     catalog["categories"] = categories;
+
+    // Present means tags can be set and filtered on, and that the operator can feature a game.
+    Json::Value tags(Json::arrayValue);
+    for (const auto tag : domain::gameTags()) {
+        tags.append(std::string(tag));
+    }
+    catalog["tags"] = tags;
+    catalog["maxTagsPerGame"] = static_cast<Json::Int64>(domain::MAX_TAGS_PER_GAME);
+    catalog["featured"] = true;
     json["catalog"] = catalog;
 
     // Present means the `/publishers` routes exist.

@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "common/Logging.h"
+#include "domain/GameTag.h"
 #include "domain/Role.h"
 #include "domain/Validation.h"
 #include "domain/ValidationRules.h"
@@ -123,6 +124,12 @@ drogon::Task<Result<Game>> CatalogService::createGame(Actor actor,
         co_return Result<Game>::failure(check.error());
     }
 
+    auto tags = domain::validateGameTags(std::move(command.tags));
+    if (!tags.ok()) {
+        co_return Result<Game>::failure(tags.error());
+    }
+    game.tags = std::move(tags).value();
+
     if (game.slug.empty()) {
         game.slug = domain::slugify(game.title);
     }
@@ -180,11 +187,46 @@ CatalogService::updateGame(Actor actor, std::string gameId, domain::GameUpdate c
         }
     }
 
+    if (changes.tags.has_value()) {
+        auto tags = domain::validateGameTags(std::move(*changes.tags));
+        if (!tags.ok()) {
+            co_return Result<Game>::failure(tags.error());
+        }
+        changes.tags = std::move(tags).value();
+    }
+
     auto updated = co_await games_.update(gameId, std::move(changes));
     if (!updated.has_value()) {
         co_return Result<Game>::failure(ErrorCode::NotFound, NO_SUCH_GAME);
     }
     co_return Result<Game>::success(std::move(*updated));
+}
+
+drogon::Task<Result<Game>>
+CatalogService::setFeatured(Actor actor, std::string idOrSlug, bool featured) const {
+    auto game = co_await visibleGame(actor, std::move(idOrSlug));
+    if (!game.ok()) {
+        co_return game;
+    }
+    if (!actor.managesAnyGame()) {
+        co_return Result<Game>::failure(ErrorCode::Forbidden,
+                                        "only an operator chooses the featured games");
+    }
+    if (featured && game.value().visibility != domain::GameVisibility::Public) {
+        co_return Result<Game>::failure(ErrorCode::Conflict, "only a public game can be featured");
+    }
+
+    domain::NewAuditEntry audit;
+    audit.actorUserId = actor.userId;
+    audit.action =
+        featured ? domain::auditActions::GAME_FEATURED : domain::auditActions::GAME_UNFEATURED;
+    audit.entityType = domain::auditEntities::GAME;
+    audit.metadata = {{"title", game.value().title}};
+    co_await games_.setFeatured(game.value().id, featured, std::move(audit));
+
+    Game changed = game.value();
+    changed.featured = featured;
+    co_return Result<Game>::success(std::move(changed));
 }
 
 drogon::Task<Result<Game>> CatalogService::visibleGame(Actor actor, std::string idOrSlug) const {
