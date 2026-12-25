@@ -1186,8 +1186,12 @@ The reasoning is **D72**, **D73** and **D74**. On `feat/developer-tokens`, not p
 - ✅ **Migration 0012**: `developer_tokens` and the games of each. **Migration 0013**: replacing a build
 - ✅ Tried end to end on the local server through the client's `gldev`, from the command line and as an
   MCP server: create, draft, publish, replace, withdraw, delete, and what each missing scope refuses
-- ⬜ Deploying it. **An older image does not work on a database with 0013**: creating a build relies on
-  a constraint that is gone, so going back takes the dump and not only the image
+- ⬜ Deploying it. **An older image cannot create builds on a database with 0013**, because it relies on
+  a constraint that is gone. Going back without the dump, rehearsed from the image in production and
+  back: delete the rows with `replaces_build_id`, add
+  `UNIQUE (game_version_id, platform, architecture)` to `builds` again under its old name
+  (`builds_game_version_id_platform_architecture_key`), start with `RUN_MIGRATIONS=false`. Drop it
+  before starting a newer image
 
 ---
 
