@@ -47,6 +47,16 @@ TEST(CapabilitiesTest, NamesThePlatformsABuildMayTarget) {
     EXPECT_EQ(platforms[3].asString(), "android");
 }
 
+// Both are offered only when they are announced: an older server has neither.
+TEST(CapabilitiesTest, AnnouncesDeveloperTokensAndReplacement) {
+    const auto json = capabilitiesDocument(AppConfig{});
+
+    EXPECT_TRUE(json["builds"]["replace"].asBool());
+    const auto& tokens = json["developerTokens"];
+    EXPECT_EQ(tokens["scopes"].size(), 10U);
+    EXPECT_GE(tokens["maxLifetimeDays"].asInt(), tokens["defaultLifetimeDays"].asInt());
+}
+
 // A client picking a format for an upload needs the list, not its length.
 TEST(CapabilitiesTest, NamesTheImageFormatsTheServerAccepts) {
     const auto json = capabilitiesDocument(AppConfig{});

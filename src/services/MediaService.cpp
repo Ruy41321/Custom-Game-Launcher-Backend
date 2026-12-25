@@ -6,6 +6,7 @@
 
 #include "domain/Catalog.h"
 #include "domain/Role.h"
+#include "domain/TokenAudit.h"
 #include "domain/Validation.h"
 
 namespace launcher::services {
@@ -129,6 +130,11 @@ MediaService::upload(Actor actor, std::string gameId, UploadMediaCommand command
     row.altText = command.altText;
     row.sortOrder = command.sortOrder;
 
+    row.audit = domain::tokenAudit(actor,
+                                   domain::auditActions::MEDIA_CREATED,
+                                   domain::auditEntities::MEDIA,
+                                   {{"gameId", row.gameId}, {"kind", toString(row.kind)}});
+
     auto created = co_await media_.create(std::move(row));
     if (!created.ok()) {
         co_return Uploaded::failure(created.error());
@@ -158,6 +164,11 @@ MediaService::update(Actor actor, std::string mediaId, domain::GameMediaUpdate c
         }
     }
 
+    changes.audit = domain::tokenAudit(actor,
+                                       domain::auditActions::MEDIA_UPDATED,
+                                       domain::auditEntities::MEDIA,
+                                       {{"gameId", existing.value().gameId}});
+
     auto updated = co_await media_.update(mediaId, std::move(changes));
     if (!updated.has_value()) {
         co_return Updated::failure(ErrorCode::NotFound, NO_SUCH_MEDIA);
@@ -171,7 +182,12 @@ drogon::Task<VoidResult> MediaService::remove(Actor actor, std::string mediaId) 
         co_return VoidResult::failure(existing.error());
     }
 
-    auto removed = co_await media_.remove(mediaId);
+    auto audit = domain::tokenAudit(
+        actor,
+        domain::auditActions::MEDIA_DELETED,
+        domain::auditEntities::MEDIA,
+        {{"gameId", existing.value().gameId}, {"kind", toString(existing.value().kind)}});
+    auto removed = co_await media_.remove(mediaId, std::move(audit));
     if (!removed.has_value()) {
         co_return VoidResult::failure(ErrorCode::NotFound, NO_SUCH_MEDIA);
     }

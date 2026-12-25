@@ -6,6 +6,7 @@
 #include "repositories/postgres/PgAdminRepositories.h"
 #include "repositories/postgres/PgCatalogRepositories.h"
 #include "repositories/postgres/PgCrashReportRepository.h"
+#include "repositories/postgres/PgDeveloperTokenRepository.h"
 #include "repositories/postgres/PgDownloadRepositories.h"
 #include "repositories/postgres/PgLauncherReleaseRepository.h"
 #include "repositories/postgres/PgPublisherRepository.h"
@@ -71,6 +72,8 @@ void AppContext::initialize(AppConfig config,
     roles_ = std::make_unique<repositories::postgres::PgRoleRepository>(database_);
     refreshTokens_ = std::make_unique<repositories::postgres::PgRefreshTokenRepository>(database_);
     userTokens_ = std::make_unique<repositories::postgres::PgUserTokenRepository>(database_);
+    developerTokens_ =
+        std::make_unique<repositories::postgres::PgDeveloperTokenRepository>(database_);
     games_ = std::make_unique<repositories::postgres::PgGameRepository>(database_);
     gameVersions_ = std::make_unique<repositories::postgres::PgGameVersionRepository>(database_);
     builds_ = std::make_unique<repositories::postgres::PgBuildRepository>(database_);
@@ -128,6 +131,9 @@ void AppContext::initialize(AppConfig config,
     // carrying — the same split D36 makes for the administrative surface.
     accountService_ = std::make_unique<services::AccountService>(
         *users_, *accounts_, *adminUsers_, *passwordHasher_, artworkReclaimer);
+
+    developerTokenService_ =
+        std::make_unique<services::DeveloperTokenService>(*developerTokens_, *users_);
 
     catalogService_ = std::make_unique<services::CatalogService>(
         *games_, *gameVersions_, *builds_, *library_, *media_, artworkReclaimer);
@@ -246,6 +252,11 @@ const services::AccountService& AppContext::accountService() const {
     return *accountService_;
 }
 
+const services::DeveloperTokenService& AppContext::developerTokenService() const {
+    requireInitialized();
+    return *developerTokenService_;
+}
+
 const services::CatalogService& AppContext::catalogService() const {
     requireInitialized();
     return *catalogService_;
@@ -338,6 +349,7 @@ void AppContext::reset() {
     analyticsService_.reset();
     adminUserService_.reset();
     catalogService_.reset();
+    developerTokenService_.reset();
     authService_.reset();
     accountService_.reset();
     tokenService_.reset();
@@ -358,6 +370,7 @@ void AppContext::reset() {
     builds_.reset();
     gameVersions_.reset();
     games_.reset();
+    developerTokens_.reset();
     userTokens_.reset();
     refreshTokens_.reset();
     roles_.reset();

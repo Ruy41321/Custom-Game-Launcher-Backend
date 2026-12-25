@@ -21,7 +21,8 @@ inline constexpr const char* AUTH_CLAIMS_ATTRIBUTE = "authClaims";
 inline constexpr const char* PASSWORD_CHANGE_PATH = "/api/v1/me/password";
 
 /// Requires a valid `Authorization: Bearer <token>` header and publishes the verified claims
-/// on the request. Attach it to a route with
+/// on the request. The credential is an access token, or a developer token on the routes
+/// `tokenRoutes` lists and on no other. Attach it to a route with
 /// `ADD_METHOD_TO(..., "launcher::filters::JwtAuthFilter")`.
 class JwtAuthFilter : public drogon::HttpFilter<JwtAuthFilter> {
   public:

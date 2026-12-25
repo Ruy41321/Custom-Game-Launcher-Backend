@@ -41,12 +41,16 @@ class IPublisherRepository {
 
     /// False when the account is gone or disabled: an access token outlives both for a few
     /// minutes, and must not write a description back onto an erased account.
-    virtual drogon::Task<bool> setBio(std::string userId, std::string bio) const = 0;
+    virtual drogon::Task<bool> setBio(std::string userId,
+                                      std::string bio,
+                                      std::optional<domain::NewAuditEntry> audit) const = 0;
 
     /// Empty removes the picture. Returns the key that was replaced, itself empty when there was
     /// none or when it is the same one; nullopt under the same rule as `setBio`.
-    virtual drogon::Task<std::optional<std::string>> setAvatar(std::string userId,
-                                                               std::string storageKey) const = 0;
+    virtual drogon::Task<std::optional<std::string>>
+    setAvatar(std::string userId,
+              std::string storageKey,
+              std::optional<domain::NewAuditEntry> audit) const = 0;
 
     /// Removes description and picture together with the audit entry, in one statement. Returns
     /// the key the picture held; nullopt when there was no profile, in which case nothing is

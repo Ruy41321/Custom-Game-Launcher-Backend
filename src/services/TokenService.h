@@ -1,10 +1,12 @@
 #pragma once
 
 #include <chrono>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "common/Result.h"
+#include "domain/DeveloperToken.h"
 
 namespace launcher::services {
 
@@ -28,6 +30,10 @@ struct AccessTokenClaims {
     /// Absent from an older token and read as false, which is what makes deploying this
     /// change not invalidate every session in flight.
     bool passwordChangeRequired{false};
+
+    /// Set when the request carries a developer token instead of an access token. Never written
+    /// into a JWT: these claims are built from the database on every request.
+    std::optional<domain::TokenGrant> developerToken{};
 
     bool hasPermission(std::string_view permission) const;
 };

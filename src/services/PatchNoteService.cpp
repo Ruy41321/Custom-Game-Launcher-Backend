@@ -5,6 +5,7 @@
 
 #include "domain/Catalog.h"
 #include "domain/Role.h"
+#include "domain/TokenAudit.h"
 #include "domain/Validation.h"
 
 namespace launcher::services {
@@ -94,6 +95,13 @@ PatchNoteService::create(Actor actor, std::string gameId, CreatePatchNoteCommand
         }
     }
 
+    note.audit = domain::tokenAudit(actor,
+                                    domain::auditActions::PATCH_NOTE_CREATED,
+                                    domain::auditEntities::PATCH_NOTE,
+                                    {{"gameId", note.gameId},
+                                     {"title", note.title},
+                                     {"published", note.publish ? "true" : "false"}});
+
     co_return co_await notes_.create(std::move(note));
 }
 
@@ -133,6 +141,15 @@ PatchNoteService::update(Actor actor, std::string noteId, domain::PatchNoteUpdat
         }
     }
 
+    std::vector<domain::AuditField> recorded{{"gameId", existing.value().gameId}};
+    if (changes.published.has_value()) {
+        recorded.emplace_back("published", *changes.published ? "true" : "false");
+    }
+    changes.audit = domain::tokenAudit(actor,
+                                       domain::auditActions::PATCH_NOTE_UPDATED,
+                                       domain::auditEntities::PATCH_NOTE,
+                                       std::move(recorded));
+
     auto updated = co_await notes_.update(noteId, std::move(changes));
     if (!updated.has_value()) {
         co_return Updated::failure(ErrorCode::NotFound, NO_SUCH_NOTE);
@@ -146,7 +163,12 @@ drogon::Task<VoidResult> PatchNoteService::remove(Actor actor, std::string noteI
         co_return VoidResult::failure(existing.error());
     }
 
-    if (!co_await notes_.remove(noteId)) {
+    auto audit = domain::tokenAudit(
+        actor,
+        domain::auditActions::PATCH_NOTE_DELETED,
+        domain::auditEntities::PATCH_NOTE,
+        {{"gameId", existing.value().gameId}, {"title", existing.value().title}});
+    if (!co_await notes_.remove(noteId, std::move(audit))) {
         co_return VoidResult::failure(ErrorCode::NotFound, NO_SUCH_NOTE);
     }
     co_return VoidResult::success();

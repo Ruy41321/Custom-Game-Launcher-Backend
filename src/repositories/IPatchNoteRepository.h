@@ -45,7 +45,8 @@ class IPatchNoteRepository {
     virtual drogon::Task<std::optional<domain::PatchNote>>
     update(std::string id, domain::PatchNoteUpdate changes) const = 0;
 
-    virtual drogon::Task<bool> remove(std::string id) const = 0;
+    virtual drogon::Task<bool> remove(std::string id,
+                                      std::optional<domain::NewAuditEntry> audit) const = 0;
 };
 
 } // namespace launcher::repositories

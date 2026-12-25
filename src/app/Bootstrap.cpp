@@ -80,6 +80,7 @@ void scheduleTokenSweeper(uint32_t intervalSeconds) {
         drogon::async_run([]() -> drogon::Task<> {
             try {
                 co_await AppContext::instance().authService().sweepExpiredTokens();
+                co_await AppContext::instance().developerTokenService().sweepFinished();
             } catch (const std::exception& e) {
                 spdlog::warn("token sweep failed: {}", common::escapeJson(e.what()));
             }

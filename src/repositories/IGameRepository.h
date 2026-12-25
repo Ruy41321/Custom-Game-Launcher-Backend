@@ -43,6 +43,9 @@ struct GameQuery {
     std::vector<std::string> tags;
     /// Only what the operator put forward, the latest choice first whatever `sort` says.
     bool onlyFeatured{false};
+    /// Only these games. Absent means every game; an empty list means none, which is what a
+    /// developer token whose last game was deleted has to see.
+    std::optional<std::vector<std::string>> gameIds;
 };
 
 struct GamePage {
@@ -86,7 +89,8 @@ class IGameRepository {
     setFeatured(std::string id, bool featured, domain::NewAuditEntry audit) const = 0;
 
     /// Nullopt when no game has that id, so a second delete is a 404 rather than a success.
-    virtual drogon::Task<std::optional<RemovedGame>> remove(std::string id) const = 0;
+    virtual drogon::Task<std::optional<RemovedGame>>
+    remove(std::string id, std::optional<domain::NewAuditEntry> audit) const = 0;
 };
 
 } // namespace launcher::repositories

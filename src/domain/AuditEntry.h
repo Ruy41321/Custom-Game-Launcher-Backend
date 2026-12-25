@@ -29,11 +29,37 @@ inline constexpr const char* USER_ERASED = "user.erased";
 inline constexpr const char* USER_PROFILE_CLEARED = "user.profile.cleared";
 inline constexpr const char* GAME_FEATURED = "game.featured";
 inline constexpr const char* GAME_UNFEATURED = "game.unfeatured";
+inline constexpr const char* DEVELOPER_TOKEN_CREATED = "developer_token.created";
+inline constexpr const char* DEVELOPER_TOKEN_REVOKED = "developer_token.revoked";
+
+// Recorded only when a developer token made the change; the metadata names the token.
+inline constexpr const char* GAME_CREATED = "game.created";
+inline constexpr const char* GAME_UPDATED = "game.updated";
+inline constexpr const char* GAME_DELETED = "game.deleted";
+inline constexpr const char* VERSION_CREATED = "version.created";
+inline constexpr const char* VERSION_UPDATED = "version.updated";
+inline constexpr const char* VERSION_DELETED = "version.deleted";
+inline constexpr const char* BUILD_CREATED = "build.created";
+inline constexpr const char* BUILD_FINALIZED = "build.finalized";
+inline constexpr const char* BUILD_DELETED = "build.deleted";
+inline constexpr const char* MEDIA_CREATED = "media.created";
+inline constexpr const char* MEDIA_UPDATED = "media.updated";
+inline constexpr const char* MEDIA_DELETED = "media.deleted";
+inline constexpr const char* PATCH_NOTE_CREATED = "patch_note.created";
+inline constexpr const char* PATCH_NOTE_UPDATED = "patch_note.updated";
+inline constexpr const char* PATCH_NOTE_DELETED = "patch_note.deleted";
+inline constexpr const char* PROFILE_BIO_CHANGED = "profile.bio.changed";
+inline constexpr const char* PROFILE_PICTURE_CHANGED = "profile.picture.changed";
 } // namespace auditActions
 
 namespace auditEntities {
 inline constexpr const char* USER = "user";
 inline constexpr const char* GAME = "game";
+inline constexpr const char* VERSION = "version";
+inline constexpr const char* BUILD = "build";
+inline constexpr const char* MEDIA = "media";
+inline constexpr const char* PATCH_NOTE = "patch_note";
+inline constexpr const char* DEVELOPER_TOKEN = "developer_token";
 } // namespace auditEntities
 
 /// One recorded administrative action.

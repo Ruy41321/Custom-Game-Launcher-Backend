@@ -132,7 +132,8 @@ class FakeMediaRepository : public repositories::IMediaRepository {
         co_return std::nullopt;
     }
 
-    drogon::Task<std::optional<domain::GameMedia>> remove(std::string id) const override {
+    drogon::Task<std::optional<domain::GameMedia>>
+    remove(std::string id, std::optional<domain::NewAuditEntry> /*audit*/) const override {
         const auto found =
             std::find_if(media.begin(), media.end(), [&](const auto& row) { return row.id == id; });
         if (found == media.end()) {
@@ -285,6 +286,11 @@ class FakeGameRepository : public repositories::IGameRepository {
             if (!query.search.empty() && game.title.find(query.search) == std::string::npos) {
                 continue;
             }
+            if (query.gameIds.has_value() &&
+                std::find(query.gameIds->begin(), query.gameIds->end(), game.id) ==
+                    query.gameIds->end()) {
+                continue;
+            }
             matched.push_back(game);
         }
 
@@ -306,7 +312,8 @@ class FakeGameRepository : public repositories::IGameRepository {
     /// tests about shared pictures would prove nothing.
     mutable FakeMediaRepository* media{nullptr};
 
-    drogon::Task<std::optional<repositories::RemovedGame>> remove(std::string id) const override {
+    drogon::Task<std::optional<repositories::RemovedGame>>
+    remove(std::string id, std::optional<domain::NewAuditEntry> /*audit*/) const override {
         const auto found = std::find_if(
             games.begin(), games.end(), [&](const auto& game) { return game.id == id; });
         if (found == games.end()) {
@@ -381,7 +388,8 @@ class FakeGameVersionRepository : public repositories::IGameVersionRepository {
         co_return matched;
     }
 
-    drogon::Task<bool> remove(std::string id) const override {
+    drogon::Task<bool> remove(std::string id,
+                              std::optional<domain::NewAuditEntry> /*audit*/) const override {
         const auto before = versions.size();
         versions.erase(std::remove_if(versions.begin(),
                                       versions.end(),
@@ -455,6 +463,29 @@ class FakeBuildRepository : public repositories::IBuildRepository {
         created.status = domain::BuildStatus::Uploading;
         builds.push_back(created);
         co_return common::Result<domain::Build>::success(created);
+    }
+
+    drogon::Task<common::Result<domain::Build>>
+    createReplacement(domain::NewBuild candidate) const override {
+        for (const auto& build : builds) {
+            if (build.gameVersionId == candidate.gameVersionId &&
+                build.platform == candidate.platform &&
+                build.architecture == candidate.architecture &&
+                build.status == domain::BuildStatus::Ready) {
+                domain::Build created;
+                created.id = common::randomUuid();
+                created.gameVersionId = candidate.gameVersionId;
+                created.name = candidate.name.empty() ? build.name : candidate.name;
+                created.platform = candidate.platform;
+                created.architecture = candidate.architecture;
+                created.status = domain::BuildStatus::Uploading;
+                created.replacesBuildId = build.id;
+                builds.push_back(created);
+                co_return common::Result<domain::Build>::success(created);
+            }
+        }
+        co_return common::Result<domain::Build>::failure(common::ErrorCode::Conflict,
+                                                         "there is no finished build to replace");
     }
 
     drogon::Task<std::optional<domain::Build>> findById(std::string id) const override {
@@ -560,7 +591,8 @@ class FakeBuildRepository : public repositories::IBuildRepository {
         co_return false;
     }
 
-    drogon::Task<bool> remove(std::string buildId) const override {
+    drogon::Task<bool> remove(std::string buildId,
+                              std::optional<domain::NewAuditEntry> /*audit*/) const override {
         const auto before = builds.size();
         builds.erase(std::remove_if(builds.begin(),
                                     builds.end(),
@@ -662,7 +694,8 @@ class FakePatchNoteRepository : public repositories::IPatchNoteRepository {
         co_return std::nullopt;
     }
 
-    drogon::Task<bool> remove(std::string id) const override {
+    drogon::Task<bool> remove(std::string id,
+                              std::optional<domain::NewAuditEntry> /*audit*/) const override {
         const auto before = notes.size();
         notes.erase(std::remove_if(notes.begin(),
                                    notes.end(),

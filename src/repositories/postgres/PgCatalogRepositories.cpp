@@ -46,7 +46,8 @@ constexpr const char* BUILD_COLUMNS = R"(
     total_size_bytes, file_count,
     COALESCE(entrypoint_relative_path, '') AS entrypoint_relative_path, default_launch_args,
     to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
-    COALESCE(to_char(ready_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), '') AS ready_at
+    COALESCE(to_char(ready_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), '') AS ready_at,
+    COALESCE(replaces_build_id::text, '') AS replaces_build_id
 )";
 
 /// Appended to BUILD_COLUMNS only by the queries that read finished builds. `finalize` cannot
@@ -213,6 +214,7 @@ domain::Build mapBuild(const drogon::orm::Row& row) {
     build.defaultLaunchArgs = row["default_launch_args"].as<std::string>();
     build.createdAt = row["created_at"].as<std::string>();
     build.readyAt = row["ready_at"].as<std::string>();
+    build.replacesBuildId = row["replaces_build_id"].as<std::string>();
     return build;
 }
 
@@ -280,9 +282,12 @@ drogon::Task<Result<domain::Game>> PgGameRepository::create(domain::NewGame game
                         $8::game_category, string_to_array($9, ','))
                 ON CONFLICT (slug) DO NOTHING
                 RETURNING *
-            )
-            SELECT )") +
-            GAME_COLUMNS + " FROM inserted g JOIN users u ON u.id = g.publisher_user_id",
+            ), granted AS (
+                INSERT INTO developer_token_games (token_id, game_id)
+                SELECT NULLIF($10, '')::uuid, id FROM inserted WHERE $10 <> ''
+            ), )") +
+            auditArm("inserted", 11) + " SELECT " + GAME_COLUMNS +
+            " FROM inserted g JOIN users u ON u.id = g.publisher_user_id",
         game.slug,
         game.title,
         game.summary,
@@ -291,7 +296,9 @@ drogon::Task<Result<domain::Game>> PgGameRepository::create(domain::NewGame game
         game.releaseDate,
         std::string(domain::toString(game.visibility)),
         std::string(domain::toString(game.category)),
-        joinCommaList(game.tags));
+        joinCommaList(game.tags),
+        game.grantToTokenId,
+        auditParameter(game.audit));
 
     if (rows.empty()) {
         co_return Result<domain::Game>::failure(ErrorCode::Conflict,
@@ -330,9 +337,9 @@ PgGameRepository::update(std::string id, domain::GameUpdate changes) const {
                     tags = COALESCE(string_to_array($8, ','), tags)
                 WHERE id = $1::uuid
                 RETURNING *
-            )
-            SELECT )") +
-            GAME_COLUMNS + " FROM updated g JOIN users u ON u.id = g.publisher_user_id",
+            ), )") +
+            auditArm("updated", 9) + " SELECT " + GAME_COLUMNS +
+            " FROM updated g JOIN users u ON u.id = g.publisher_user_id",
         id,
         changes.title,
         changes.summary,
@@ -340,7 +347,8 @@ PgGameRepository::update(std::string id, domain::GameUpdate changes) const {
         changes.releaseDate,
         visibility,
         category,
-        tags);
+        tags,
+        auditParameter(changes.audit));
 
     if (rows.empty()) {
         co_return std::nullopt;
@@ -362,6 +370,8 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
           AND ($5::text IS NULL OR g.category = $5::game_category)
           AND g.tags @> string_to_array($6, ',')
           AND (NOT $7::boolean OR g.featured_at IS NOT NULL)
+          AND ($8::jsonb IS NULL OR g.id IN (
+                SELECT t.value::uuid FROM jsonb_array_elements_text($8::jsonb) AS t(value)))
     )";
 
     const std::optional<std::string> publisher =
@@ -377,12 +387,16 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
         category = domain::toString(*query.category);
     }
     const auto tags = joinCommaList(query.tags);
+    std::optional<std::string> gameIds;
+    if (query.gameIds.has_value()) {
+        gameIds = jsonArrayParameter(*query.gameIds);
+    }
 
     const auto rows = co_await database_->execSqlCoro(
         std::string("SELECT ") + GAME_COLUMNS +
             " FROM games g JOIN users u ON u.id = g.publisher_user_id " + FILTER +
             (query.onlyFeatured ? " ORDER BY g.featured_at DESC, g.id " : orderByFor(query.sort)) +
-            " LIMIT $8 OFFSET $9",
+            " LIMIT $9 OFFSET $10",
         query.includeUnpublished,
         publisher,
         search,
@@ -390,6 +404,7 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
         category,
         tags,
         query.onlyFeatured,
+        gameIds,
         number(query.limit),
         number(query.offset));
 
@@ -404,7 +419,8 @@ drogon::Task<GamePage> PgGameRepository::search(GameQuery query) const {
         platform,
         category,
         tags,
-        query.onlyFeatured);
+        query.onlyFeatured,
+        gameIds);
 
     GamePage page;
     page.total = totals.empty() ? 0 : totals[0]["total"].as<int64_t>();
@@ -435,24 +451,25 @@ PgGameRepository::setFeatured(std::string id, bool featured, domain::NewAuditEnt
     co_return;
 }
 
-drogon::Task<std::optional<RemovedGame>> PgGameRepository::remove(std::string id) const {
+drogon::Task<std::optional<RemovedGame>>
+PgGameRepository::remove(std::string id, std::optional<domain::NewAuditEntry> audit) const {
     // `doomed` reads the pre-command snapshot, which is what makes it see the artwork rows the
     // DELETE is about to cascade away — a statement's sub-queries never observe one another's
     // effects. Reading them afterwards would find nothing, and reading them in a separate
     // statement first would open a window in which a new picture could be uploaded and then
     // have its file deleted from under it.
-    const auto rows = co_await database_->execSqlCoro(
-        R"(
+    const auto rows = co_await database_->execSqlCoro(std::string(R"(
             WITH doomed AS (
                 SELECT storage_key FROM game_media WHERE game_id = $1::uuid
             ),
             deleted AS (
                 DELETE FROM games WHERE id = $1::uuid RETURNING id
-            )
+            ), )") + auditArm("deleted", 2) + R"(
             SELECT (SELECT count(*) FROM deleted) AS removed,
                    COALESCE((SELECT string_agg(storage_key, ',') FROM doomed), '') AS media_keys
         )",
-        id);
+                                                      id,
+                                                      auditParameter(audit));
 
     if (rows.empty() || rows[0]["removed"].as<int64_t>() == 0) {
         co_return std::nullopt;
@@ -473,13 +490,14 @@ PgGameVersionRepository::PgGameVersionRepository(drogon::orm::DbClientPtr databa
 drogon::Task<Result<domain::GameVersion>>
 PgGameVersionRepository::create(domain::NewGameVersion version) const {
     const auto rows = co_await database_->execSqlCoro(std::string(R"(
-            INSERT INTO game_versions
+            WITH inserted AS (INSERT INTO game_versions
                 (game_id, semver, version_major, version_minor, version_patch,
                  stage, release_notes, published_at)
             VALUES ($1::uuid, $2, $3, $4, $5, $6::build_stage, $7,
                     CASE WHEN $8::boolean THEN now() ELSE NULL END)
             ON CONFLICT (game_id, semver) DO NOTHING
-            RETURNING )") + VERSION_COLUMNS,
+            RETURNING *), )") + auditArm("inserted", 9) + "SELECT " +
+                                                          VERSION_COLUMNS + " FROM inserted",
                                                       version.gameId,
                                                       version.version.text,
                                                       number(version.version.major),
@@ -487,7 +505,8 @@ PgGameVersionRepository::create(domain::NewGameVersion version) const {
                                                       number(version.version.patch),
                                                       std::string(domain::toString(version.stage)),
                                                       version.releaseNotes,
-                                                      version.publish);
+                                                      version.publish,
+                                                      auditParameter(version.audit));
 
     if (rows.empty()) {
         co_return Result<domain::GameVersion>::failure(
@@ -546,12 +565,13 @@ PgGameVersionRepository::update(std::string id, domain::GameVersionUpdate change
                                         ELSE NULL END
                 WHERE id = $1::uuid
                 RETURNING *
-            )
-            SELECT )") + VERSION_COLUMNS + " FROM updated",
+            ), )") + auditArm("updated", 5) + "SELECT " + VERSION_COLUMNS +
+                                                          " FROM updated",
                                                       id,
                                                       stage,
                                                       changes.releaseNotes,
-                                                      changes.published);
+                                                      changes.published,
+                                                      auditParameter(changes.audit));
 
     if (rows.empty()) {
         co_return std::nullopt;
@@ -559,9 +579,13 @@ PgGameVersionRepository::update(std::string id, domain::GameVersionUpdate change
     co_return mapVersion(rows[0]);
 }
 
-drogon::Task<bool> PgGameVersionRepository::remove(std::string id) const {
+drogon::Task<bool>
+PgGameVersionRepository::remove(std::string id, std::optional<domain::NewAuditEntry> audit) const {
     const auto rows = co_await database_->execSqlCoro(
-        "DELETE FROM game_versions WHERE id = $1::uuid RETURNING id", id);
+        "WITH deleted AS (DELETE FROM game_versions WHERE id = $1::uuid RETURNING id), " +
+            auditArm("deleted", 2) + "SELECT id FROM deleted",
+        id,
+        auditParameter(audit));
 
     co_return !rows.empty();
 }
@@ -576,18 +600,58 @@ PgBuildRepository::PgBuildRepository(drogon::orm::DbClientPtr database)
 drogon::Task<Result<domain::Build>> PgBuildRepository::create(domain::NewBuild build) const {
     const auto rows =
         co_await database_->execSqlCoro(std::string(R"(
-            INSERT INTO builds (game_version_id, name, platform, architecture)
-            VALUES ($1::uuid, $2, $3::build_platform, $4::build_architecture)
-            ON CONFLICT (game_version_id, platform, architecture) DO NOTHING
-            RETURNING )") + BUILD_COLUMNS,
+            WITH inserted AS (
+                INSERT INTO builds (game_version_id, name, platform, architecture)
+                VALUES ($1::uuid, $2, $3::build_platform, $4::build_architecture)
+                ON CONFLICT (game_version_id, platform, architecture)
+                    WHERE replaces_build_id IS NULL DO NOTHING
+                RETURNING *
+            ), )") + auditArm("inserted", 5) +
+                                            "SELECT " + BUILD_COLUMNS + " FROM inserted",
                                         build.gameVersionId,
                                         build.name,
                                         std::string(domain::toString(build.platform)),
-                                        std::string(domain::toString(build.architecture)));
+                                        std::string(domain::toString(build.architecture)),
+                                        auditParameter(build.audit));
 
     if (rows.empty()) {
         co_return Result<domain::Build>::failure(
             ErrorCode::Conflict, "this version already has a build for that platform");
+    }
+    co_return Result<domain::Build>::success(mapBuild(rows[0]));
+}
+
+drogon::Task<Result<domain::Build>>
+PgBuildRepository::createReplacement(domain::NewBuild build) const {
+    // The row waits beside the build it will replace, outside the index that allows one build per
+    // target. A second request for the same target finds the first one's row and goes on with it:
+    // its blobs may be on the server already.
+    const auto rows =
+        co_await database_->execSqlCoro(std::string(R"(
+            WITH target AS (
+                SELECT id, name FROM builds
+                WHERE game_version_id = $1::uuid AND platform = $3::build_platform
+                  AND architecture = $4::build_architecture AND status = 'ready'
+            ), inserted AS (
+                INSERT INTO builds
+                    (game_version_id, name, platform, architecture, replaces_build_id)
+                SELECT $1::uuid, COALESCE(NULLIF($2, ''), t.name), $3::build_platform,
+                       $4::build_architecture, t.id
+                FROM target t
+                ON CONFLICT (replaces_build_id) WHERE replaces_build_id IS NOT NULL
+                DO UPDATE SET name = excluded.name, status = 'uploading'
+                RETURNING *
+            ), )") + auditArm("inserted", 5) +
+                                            "SELECT " + BUILD_COLUMNS + " FROM inserted",
+                                        build.gameVersionId,
+                                        build.name,
+                                        std::string(domain::toString(build.platform)),
+                                        std::string(domain::toString(build.architecture)),
+                                        auditParameter(build.audit));
+
+    if (rows.empty()) {
+        co_return Result<domain::Build>::failure(
+            ErrorCode::Conflict, "this version has no finished build for that platform to replace");
     }
     co_return Result<domain::Build>::success(mapBuild(rows[0]));
 }
@@ -637,7 +701,8 @@ PgBuildRepository::findOwnership(std::string buildId) const {
                   g.visibility::text AS visibility, b.status::text AS status,
                   b.platform::text AS platform,
                   v.version_major, v.version_minor, v.version_patch,
-                  (v.published_at IS NOT NULL) AS version_published
+                  (v.published_at IS NOT NULL) AS version_published,
+                  COALESCE(b.replaces_build_id::text, '') AS replaces_build_id
            FROM builds b
            JOIN game_versions v ON v.id = b.game_version_id
            JOIN games g ON g.id = v.game_id
@@ -663,6 +728,7 @@ PgBuildRepository::findOwnership(std::string buildId) const {
     ownership.versionMinor = rows[0]["version_minor"].as<int>();
     ownership.versionPatch = rows[0]["version_patch"].as<int>();
     ownership.versionPublished = rows[0]["version_published"].as<bool>();
+    ownership.replacesBuildId = rows[0]["replaces_build_id"].as<std::string>();
     co_return ownership;
 }
 
@@ -717,19 +783,32 @@ PgBuildRepository::finalize(std::string buildId, FinalizedManifest manifest) con
     // The Android details go in first and the update waits for them. `ON CONFLICT DO NOTHING`
     // covers the exclusion constraints as well as the key, so a package another game claimed a
     // moment ago leaves this build unfinished instead of ready without its details.
+    //
+    // A replacement deletes the build it replaces between the two. `updated` reads `removed`, so
+    // the old row is out of the unique index before the new one enters it, and `target` holds a
+    // lock on the new one, so it cannot be deleted by hand after the old one is gone.
     const auto rows =
         co_await database_->execSqlCoro(std::string(R"(
-            WITH details AS (
+            WITH target AS (
+                SELECT id, game_version_id, replaces_build_id FROM builds
+                WHERE id = $1::uuid AND status = 'uploading'
+                FOR UPDATE
+            ), details AS (
                 INSERT INTO android_build_details
                     (build_id, game_id, package_name, version_code, min_sdk, target_sdk,
                      signer_sha256)
                 SELECT b.id, v.game_id, $8::jsonb->>'packageName',
                        ($8::jsonb->>'versionCode')::bigint, ($8::jsonb->>'minSdk')::integer,
                        ($8::jsonb->>'targetSdk')::integer, $8::jsonb->>'signerSha256'
-                FROM builds b JOIN game_versions v ON v.id = b.game_version_id
-                WHERE b.id = $1::uuid AND b.status = 'uploading' AND $8::jsonb IS NOT NULL
+                FROM target b JOIN game_versions v ON v.id = b.game_version_id
+                WHERE $8::jsonb IS NOT NULL
                 ON CONFLICT DO NOTHING
                 RETURNING build_id
+            ), removed AS (
+                DELETE FROM builds old USING target t
+                WHERE old.id = t.replaces_build_id
+                  AND ($8::jsonb IS NULL OR EXISTS (SELECT 1 FROM details))
+                RETURNING old.game_version_id, old.ready_at
             ), updated AS (
                 UPDATE builds SET
                     status = 'ready',
@@ -738,8 +817,15 @@ PgBuildRepository::finalize(std::string buildId, FinalizedManifest manifest) con
                     file_count = $4,
                     entrypoint_relative_path = $5,
                     default_launch_args = $6,
-                    ready_at = now()
-                WHERE id = $1::uuid AND status = 'uploading'
+                    -- What players are offered is the newest build of any published version.
+                    -- One that takes a place there takes its date as well: fixing 1.0 must not
+                    -- put it ahead of 1.1.
+                    ready_at = COALESCE((SELECT r.ready_at FROM removed r
+                                         JOIN game_versions v ON v.id = r.game_version_id
+                                         WHERE v.published_at IS NOT NULL), now()),
+                    replaces_build_id = NULL
+                WHERE id = (SELECT t.id FROM target t
+                            WHERE t.replaces_build_id IS NULL OR EXISTS (SELECT 1 FROM removed))
                   AND ($8::jsonb IS NULL OR EXISTS (SELECT 1 FROM details))
                 RETURNING *
             ), inserted AS (
@@ -747,8 +833,8 @@ PgBuildRepository::finalize(std::string buildId, FinalizedManifest manifest) con
                 SELECT u.id, t.entry->>'path', t.entry->>'sha256',
                        (t.entry->>'executable')::boolean
                 FROM updated u, jsonb_array_elements($7::jsonb) AS t(entry)
-            )
-            SELECT )") + BUILD_COLUMNS + " FROM updated",
+            ), )") + auditArm("updated", 9) +
+                                            "SELECT " + BUILD_COLUMNS + " FROM updated",
                                         buildId,
                                         manifest.manifestSha256,
                                         number(manifest.totalSizeBytes),
@@ -756,7 +842,8 @@ PgBuildRepository::finalize(std::string buildId, FinalizedManifest manifest) con
                                         manifest.entrypointRelativePath,
                                         manifest.defaultLaunchArgs,
                                         toCompactJson(files),
-                                        android);
+                                        android,
+                                        auditParameter(manifest.audit));
 
     if (rows.empty()) {
         co_return std::nullopt;
@@ -815,11 +902,15 @@ drogon::Task<bool> PgBuildRepository::markFailed(std::string buildId) const {
     co_return !rows.empty();
 }
 
-drogon::Task<bool> PgBuildRepository::remove(std::string buildId) const {
+drogon::Task<bool> PgBuildRepository::remove(std::string buildId,
+                                             std::optional<domain::NewAuditEntry> audit) const {
     // build_files goes with it by cascade; the blobs those rows named are left alone, because
     // another build may still reference them and answering that is the collector's job.
     const auto rows = co_await database_->execSqlCoro(
-        "DELETE FROM builds WHERE id = $1::uuid RETURNING id", buildId);
+        "WITH deleted AS (DELETE FROM builds WHERE id = $1::uuid RETURNING id), " +
+            auditArm("deleted", 2) + "SELECT id FROM deleted",
+        buildId,
+        auditParameter(audit));
 
     co_return !rows.empty();
 }
@@ -857,9 +948,8 @@ PgMediaRepository::create(domain::NewGameMedia media) const {
                               alt_text     = excluded.alt_text,
                               sort_order   = excluded.sort_order
                 RETURNING *
-            )
-            SELECT )") +
-            MEDIA_COLUMNS +
+            ), )") +
+            auditArm("upserted", 9) + "SELECT " + MEDIA_COLUMNS +
             R"(, COALESCE((SELECT storage_key FROM previous), '') AS replaced_storage_key
                FROM upserted m)",
         media.gameId,
@@ -869,7 +959,8 @@ PgMediaRepository::create(domain::NewGameMedia media) const {
         media.contentType,
         number(media.sizeBytes),
         media.altText,
-        number(media.sortOrder));
+        number(media.sortOrder),
+        auditParameter(media.audit));
 
     if (rows.empty()) {
         co_return Result<Stored>::failure(ErrorCode::NotFound, "no such game");
@@ -926,11 +1017,12 @@ PgMediaRepository::update(std::string id, domain::GameMediaUpdate changes) const
                     sort_order = COALESCE($3::integer, sort_order)
                 WHERE id = $1::uuid
                 RETURNING *
-            )
-            SELECT )") + MEDIA_COLUMNS + " FROM updated m",
+            ), )") + auditArm("updated", 4) + "SELECT " + MEDIA_COLUMNS +
+                                                          " FROM updated m",
                                                       id,
                                                       changes.altText,
-                                                      sortOrder);
+                                                      sortOrder,
+                                                      auditParameter(changes.audit));
 
     if (rows.empty()) {
         co_return std::nullopt;
@@ -938,13 +1030,15 @@ PgMediaRepository::update(std::string id, domain::GameMediaUpdate changes) const
     co_return mapMedia(rows[0]);
 }
 
-drogon::Task<std::optional<domain::GameMedia>> PgMediaRepository::remove(std::string id) const {
+drogon::Task<std::optional<domain::GameMedia>>
+PgMediaRepository::remove(std::string id, std::optional<domain::NewAuditEntry> audit) const {
     const auto rows = co_await database_->execSqlCoro(std::string(R"(
             WITH deleted AS (
                 DELETE FROM game_media WHERE id = $1::uuid RETURNING *
-            )
-            SELECT )") + MEDIA_COLUMNS + " FROM deleted m",
-                                                      id);
+            ), )") + auditArm("deleted", 2) + "SELECT " + MEDIA_COLUMNS +
+                                                          " FROM deleted m",
+                                                      id,
+                                                      auditParameter(audit));
 
     if (rows.empty()) {
         co_return std::nullopt;
@@ -991,15 +1085,16 @@ PgPatchNoteRepository::create(domain::NewPatchNote note) const {
                 VALUES ($1::uuid, NULLIF($2, '')::uuid, $3, $4, $5::uuid,
                         CASE WHEN $6::boolean THEN now() ELSE NULL END)
                 RETURNING *
-            )
-            SELECT )") +
-            PATCH_NOTE_COLUMNS + " FROM inserted n LEFT JOIN users a ON a.id = n.author_user_id",
+            ), )") +
+            auditArm("inserted", 7) + "SELECT " + PATCH_NOTE_COLUMNS +
+            " FROM inserted n LEFT JOIN users a ON a.id = n.author_user_id",
         note.gameId,
         note.gameVersionId,
         note.title,
         note.bodyMarkdown,
         note.authorUserId,
-        note.publish ? "true" : "false");
+        note.publish ? "true" : "false",
+        auditParameter(note.audit));
 
     if (rows.empty()) {
         co_return Result<domain::PatchNote>::failure(ErrorCode::NotFound, "no such game");
@@ -1068,14 +1163,15 @@ PgPatchNoteRepository::update(std::string id, domain::PatchNoteUpdate changes) c
                                            ELSE NULL END
                 WHERE id = $1::uuid
                 RETURNING *
-            )
-            SELECT )") +
-            PATCH_NOTE_COLUMNS + " FROM updated n LEFT JOIN users a ON a.id = n.author_user_id",
+            ), )") +
+            auditArm("updated", 6) + "SELECT " + PATCH_NOTE_COLUMNS +
+            " FROM updated n LEFT JOIN users a ON a.id = n.author_user_id",
         id,
         changes.title,
         changes.bodyMarkdown,
         changes.gameVersionId,
-        published);
+        published,
+        auditParameter(changes.audit));
 
     if (rows.empty()) {
         co_return std::nullopt;
@@ -1083,9 +1179,13 @@ PgPatchNoteRepository::update(std::string id, domain::PatchNoteUpdate changes) c
     co_return mapPatchNote(rows[0]);
 }
 
-drogon::Task<bool> PgPatchNoteRepository::remove(std::string id) const {
+drogon::Task<bool> PgPatchNoteRepository::remove(std::string id,
+                                                 std::optional<domain::NewAuditEntry> audit) const {
     const auto rows = co_await database_->execSqlCoro(
-        "DELETE FROM patch_notes WHERE id = $1::uuid RETURNING id", id);
+        "WITH deleted AS (DELETE FROM patch_notes WHERE id = $1::uuid RETURNING id), " +
+            auditArm("deleted", 2) + "SELECT id FROM deleted",
+        id,
+        auditParameter(audit));
 
     co_return !rows.empty();
 }

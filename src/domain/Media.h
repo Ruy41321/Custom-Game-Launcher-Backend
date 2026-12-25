@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "common/Result.h"
+#include "domain/AuditEntry.h"
 
 namespace launcher::domain {
 
@@ -127,6 +128,7 @@ struct NewGameMedia {
     int64_t sizeBytes{0};
     std::string altText;
     int sortOrder{0};
+    std::optional<NewAuditEntry> audit;
 };
 
 /// A partial update. Only the two fields that describe an image rather than being the image
@@ -134,6 +136,7 @@ struct NewGameMedia {
 struct GameMediaUpdate {
     std::optional<std::string> altText;
     std::optional<int> sortOrder;
+    std::optional<NewAuditEntry> audit; ///< not a field of the image
 
     bool empty() const { return !altText && !sortOrder; }
 };

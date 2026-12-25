@@ -41,6 +41,8 @@ struct CreateBuildCommand {
     std::string name;
     domain::BuildPlatform platform{domain::BuildPlatform::Windows};
     domain::BuildArchitecture architecture{domain::BuildArchitecture::X64};
+    /// Take the place of the finished build for this target, once this one is finished.
+    bool replace{false};
 };
 
 /// The catalog: publishing games and versions, Explore, and the server-side library.

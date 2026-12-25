@@ -37,7 +37,8 @@ class IGameVersionRepository {
 
     /// Deletes a version and cascades to its builds. Nothing is done about the blobs those
     /// builds referenced; the collector notices them on its next pass.
-    virtual drogon::Task<bool> remove(std::string id) const = 0;
+    virtual drogon::Task<bool> remove(std::string id,
+                                      std::optional<domain::NewAuditEntry> audit) const = 0;
 };
 
 } // namespace launcher::repositories

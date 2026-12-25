@@ -31,6 +31,10 @@ struct AndroidRelease {
     int versionMajor{0};
     int versionMinor{0};
     int versionPatch{0};
+    /// Set on a candidate that will take this build's place in the same version.
+    std::string replacesBuildId{};
+    /// Whether players can already have the build that is replaced.
+    bool replacesPublished{false};
 };
 
 /// The largest versionCode Google Play and Android tooling accept.

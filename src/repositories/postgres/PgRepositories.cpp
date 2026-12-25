@@ -115,8 +115,17 @@ drogon::Task<void> PgUserRepository::updatePasswordHash(std::string userId,
     // path chose it — the reset link or the forced change. Two statements would leave an
     // account that has a new password and is still refused every route but the one that sets
     // it, which is a lockout with no way out that reads like a broken server.
-    co_await database_->execSqlCoro("UPDATE users SET password_hash = $2, "
-                                    "password_change_required = false WHERE id = $1::uuid",
+    //
+    // The developer tokens go with the old password. People change one when they think somebody
+    // else has it, and whoever had it could have made a token that outlives it by a year.
+    co_await database_->execSqlCoro(R"(
+            WITH updated AS (
+                UPDATE users SET password_hash = $2, password_change_required = false
+                WHERE id = $1::uuid RETURNING id
+            )
+            UPDATE developer_tokens SET revoked_at = now()
+            WHERE user_id IN (SELECT id FROM updated) AND revoked_at IS NULL
+        )",
                                     userId,
                                     passwordHash);
     co_return;
@@ -204,6 +213,10 @@ drogon::Task<std::optional<ErasedAccount>> PgAccountRepository::erase(
             ),
             links AS (
                 DELETE FROM user_tokens
+                WHERE user_id = $1::uuid AND EXISTS (SELECT 1 FROM anonymised)
+            ),
+            credentials AS (
+                DELETE FROM developer_tokens
                 WHERE user_id = $1::uuid AND EXISTS (SELECT 1 FROM anonymised)
             ),
             shelf AS (

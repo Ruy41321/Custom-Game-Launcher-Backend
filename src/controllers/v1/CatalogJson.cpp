@@ -44,7 +44,7 @@ std::string mediaUrlFor(const std::string& storageKey) {
 
 domain::Actor actorOf(const drogon::HttpRequestPtr& request) {
     const auto& claims = filters::requireClaims(request);
-    return domain::Actor{claims.userId, claims.permissions};
+    return domain::Actor{claims.userId, claims.permissions, claims.developerToken};
 }
 
 drogon::HttpResponsePtr jsonResponse(const drogon::HttpRequestPtr& request,
@@ -158,6 +158,9 @@ Json::Value buildToJson(const domain::Build& build) {
     json["launchArgs"] = build.defaultLaunchArgs;
     json["createdAt"] = build.createdAt;
     json["readyAt"] = build.readyAt;
+    if (!build.replacesBuildId.empty()) {
+        json["replacesBuildId"] = build.replacesBuildId;
+    }
     if (build.android.has_value()) {
         Json::Value android;
         android["packageName"] = build.android->packageName;

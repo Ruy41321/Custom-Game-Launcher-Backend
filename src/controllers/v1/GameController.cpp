@@ -277,6 +277,7 @@ GameController::createBuild(drogon::HttpRequestPtr request,
                                                                    domain::parseBuildArchitecture,
                                                                    ARCHITECTURE_VALUES,
                                                                    domain::BuildArchitecture::X64);
+    command.replace = app::optionalBool(body, "replace");
 
     auto created =
         co_await catalog().createBuild(actorOf(request), std::move(idOrSlug), std::move(command));

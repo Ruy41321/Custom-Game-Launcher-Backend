@@ -111,6 +111,19 @@ VoidResult validateAndroidUpdate(const AndroidRelease& candidate,
                                            describe(other));
         }
 
+        if (other.buildId == candidate.replacesBuildId) {
+            // A phone that has the replaced build compares versionCode and nothing else: with the
+            // same one it would keep what it has, and with a lower one it would refuse.
+            if (candidate.replacesPublished &&
+                candidate.package.versionCode <= other.package.versionCode) {
+                return VoidResult::failure(ErrorCode::Conflict,
+                                           "android.versionCode must be greater than that of the "
+                                           "published build it replaces, version " +
+                                               describe(other));
+            }
+            continue;
+        }
+
         const bool isNewer = versionOf(candidate) > versionOf(other);
         const bool ordered = isNewer ? candidate.package.versionCode > other.package.versionCode
                                      : candidate.package.versionCode < other.package.versionCode;

@@ -79,36 +79,44 @@ PgPublisherRepository::findById(std::string userId) const {
     co_return mapProfile(rows[0]);
 }
 
-drogon::Task<bool> PgPublisherRepository::setBio(std::string userId, std::string bio) const {
-    const auto rows = co_await database_->execSqlCoro(
-        R"(
-            INSERT INTO publisher_profiles (user_id, bio)
-            SELECT id, $2 FROM users WHERE id = $1::uuid AND is_active
-            ON CONFLICT (user_id) DO UPDATE SET bio = excluded.bio, updated_at = now()
-            RETURNING user_id
-        )",
-        userId,
-        bio);
+drogon::Task<bool> PgPublisherRepository::setBio(std::string userId,
+                                                 std::string bio,
+                                                 std::optional<domain::NewAuditEntry> audit) const {
+    const auto rows = co_await database_->execSqlCoro(std::string(R"(
+            WITH written AS (
+                INSERT INTO publisher_profiles (user_id, bio)
+                SELECT id, $2 FROM users WHERE id = $1::uuid AND is_active
+                ON CONFLICT (user_id) DO UPDATE SET bio = excluded.bio, updated_at = now()
+                RETURNING user_id
+            ), )") + auditArm("written", 3, "user_id") + "SELECT user_id FROM written",
+                                                      userId,
+                                                      bio,
+                                                      auditParameter(audit));
     co_return !rows.empty();
 }
 
-drogon::Task<std::optional<std::string>>
-PgPublisherRepository::setAvatar(std::string userId, std::string storageKey) const {
+drogon::Task<std::optional<std::string>> PgPublisherRepository::setAvatar(
+    std::string userId, std::string storageKey, std::optional<domain::NewAuditEntry> audit) const {
     // `previous` reads the snapshot from before the write, which is how one statement can both
     // replace the key and say what it replaced.
     const auto rows = co_await database_->execSqlCoro(
-        R"(
+        std::string(R"(
             WITH previous AS (
                 SELECT avatar_storage_key FROM publisher_profiles WHERE user_id = $1::uuid
-            )
-            INSERT INTO publisher_profiles (user_id, avatar_storage_key)
-            SELECT id, NULLIF($2, '') FROM users WHERE id = $1::uuid AND is_active
-            ON CONFLICT (user_id)
-                DO UPDATE SET avatar_storage_key = excluded.avatar_storage_key, updated_at = now()
-            RETURNING COALESCE((SELECT avatar_storage_key FROM previous), '') AS replaced
-        )",
+            ), written AS (
+                INSERT INTO publisher_profiles (user_id, avatar_storage_key)
+                SELECT id, NULLIF($2, '') FROM users WHERE id = $1::uuid AND is_active
+                ON CONFLICT (user_id)
+                    DO UPDATE SET avatar_storage_key = excluded.avatar_storage_key,
+                                  updated_at = now()
+                RETURNING user_id
+            ), )") +
+            auditArm("written", 3, "user_id") +
+            R"(SELECT COALESCE((SELECT avatar_storage_key FROM previous), '') AS replaced
+               FROM written)",
         userId,
-        storageKey);
+        storageKey,
+        auditParameter(audit));
 
     if (rows.empty()) {
         co_return std::nullopt;

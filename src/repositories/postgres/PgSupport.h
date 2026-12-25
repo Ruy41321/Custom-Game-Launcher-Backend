@@ -3,6 +3,7 @@
 #include <json/json.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,36 @@ inline std::string auditMetadataJson(const std::vector<domain::AuditField>& fiel
         object[name] = value;
     }
     return toCompactJson(object);
+}
+
+/// An audit entry that a change may or may not have, as one parameter. NULL records nothing. The
+/// entity id is absent because for a new row only the statement knows it: see `auditArm`.
+inline std::optional<std::string>
+auditParameter(const std::optional<domain::NewAuditEntry>& audit) {
+    if (!audit.has_value()) {
+        return std::nullopt;
+    }
+    Json::Value object(Json::objectValue);
+    object["actor"] = audit->actorUserId;
+    object["action"] = audit->action;
+    object["entityType"] = audit->entityType;
+    for (const auto& [name, value] : audit->metadata) {
+        object["metadata"][name] = value;
+    }
+    return toCompactJson(object);
+}
+
+/// The CTE that writes the entry bound at `$parameter`, one per row of `source`: it logs a change
+/// that happened, in the statement that made it happen.
+inline std::string
+auditArm(const std::string& source, int parameter, const std::string& idColumn = "id") {
+    const auto entry = "$" + std::to_string(parameter) + "::jsonb";
+    return " logged AS ("
+           "INSERT INTO audit_log (actor_user_id, action, entity_type, entity_id, metadata) "
+           "SELECT (" +
+           entry + "->>'actor')::uuid, " + entry + "->>'action', " + entry + "->>'entityType', s." +
+           idColumn + "::text, COALESCE(" + entry + "->'metadata', '{}'::jsonb) FROM " + source +
+           " s WHERE " + entry + " IS NOT NULL) ";
 }
 
 } // namespace launcher::repositories::postgres

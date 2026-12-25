@@ -2,6 +2,7 @@
 
 #include "domain/Catalog.h"
 #include "domain/CrashReport.h"
+#include "domain/DeveloperToken.h"
 #include "domain/GameTag.h"
 #include "domain/LauncherRelease.h"
 #include "domain/Manifest.h"
@@ -47,7 +48,23 @@ Json::Value capabilitiesDocument(const AppConfig& config) {
         platforms.append(domain::toString(platform));
     }
     builds["platforms"] = platforms;
+    // Present means a build can be created with `replace`, and take the finished one's place.
+    builds["replace"] = true;
     json["builds"] = builds;
+
+    // Present means `/me/developer-tokens` exists. The scopes are named so that a client offers
+    // only what this server can enforce.
+    Json::Value developerTokens;
+    Json::Value scopes(Json::arrayValue);
+    for (const auto scope : domain::ALL_TOKEN_SCOPES) {
+        scopes.append(domain::toString(scope));
+    }
+    developerTokens["scopes"] = scopes;
+    developerTokens["defaultLifetimeDays"] = domain::DEFAULT_TOKEN_LIFETIME_DAYS;
+    developerTokens["maxLifetimeDays"] = domain::MAX_TOKEN_LIFETIME_DAYS;
+    developerTokens["maxActive"] = domain::MAX_ACTIVE_TOKENS_PER_USER;
+    developerTokens["maxNameLength"] = static_cast<Json::Int64>(domain::MAX_TOKEN_NAME_LENGTH);
+    json["developerTokens"] = developerTokens;
 
     Json::Value media;
     media["maxBytes"] = static_cast<Json::Int64>(config.media.maxBytes);
