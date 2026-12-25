@@ -254,6 +254,8 @@ repositories::GameQuery gameQueryOf(const drogon::HttpRequestPtr& request,
         query.sort = repositories::GameSort::Title;
     } else if (sort == "recent") {
         query.sort = repositories::GameSort::RecentlyAdded;
+    } else if (sort == "popular") {
+        query.sort = repositories::GameSort::Popular;
     }
 
     // A name nobody publishes for is refused rather than ignored: ignoring it would answer

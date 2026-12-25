@@ -18,6 +18,7 @@ enum class GameSort {
     ReleaseDate, ///< default for both the library and Explore
     Title,
     RecentlyAdded,
+    Popular, ///< by how many accounts have downloaded it
 };
 
 inline constexpr int DEFAULT_GAME_PAGE_SIZE = 20;

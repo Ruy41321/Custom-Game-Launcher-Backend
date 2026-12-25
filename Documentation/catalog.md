@@ -44,11 +44,11 @@ can stay human-readable without the client having to say which form it holds.
 | Parameter | Default | Notes |
 |---|---|---|
 | `search` | – | Case-insensitive substring of the title, backed by the trigram index |
-| `sort` | `releaseDate` | `releaseDate`, `title` or `recent`; an unknown value falls back to the default rather than failing, so a newer client cannot break an older server |
+| `sort` | `releaseDate` | `releaseDate`, `title`, `recent` or `popular` (how many accounts other than the publisher have downloaded it; the count itself is never sent); an unknown value falls back to the default rather than failing, so a newer client cannot break an older server |
 | `platform` | – | Only games with a finished build for it under a published version. An unknown name is a 422: ignoring it would answer "everything" to somebody who asked for less |
 | `category` | `game` | `game`, `other` or `all`; anything else is a 422. The default applies to Explore only: every other list returns all categories unless asked |
-| `tags` | â€“ | Comma-separated; only games carrying **every** one. An unknown name is a 422 |
-| `featured` | â€“ | `true` lists only the featured games, the latest choice first whatever `sort` says |
+| `tags` | – | Comma-separated; only games carrying **every** one. An unknown name is a 422 |
+| `featured` | – | `true` lists only the featured games, the latest choice first whatever `sort` says |
 | `page` | 1 | 1-based, because that is what a UI shows; the repository works in offsets |
 | `pageSize` | 20 | Clamped to 100 |
 

@@ -222,6 +222,12 @@ const char* orderByFor(GameSort sort) {
         return " ORDER BY lower(g.title) ASC, g.created_at DESC, g.id ";
     case GameSort::RecentlyAdded:
         return " ORDER BY g.created_at DESC, g.id ";
+    case GameSort::Popular:
+        // People and not downloads: every update is a download too, and a game would climb by
+        // being updated often. The publisher's own are left out for the same reason.
+        return " ORDER BY (SELECT count(DISTINCT e.user_id) FROM download_events e"
+               " WHERE e.game_id = g.id AND e.user_id <> g.publisher_user_id) DESC,"
+               " g.release_date DESC NULLS LAST, g.created_at DESC, g.id ";
     case GameSort::ReleaseDate:
         break;
     }
