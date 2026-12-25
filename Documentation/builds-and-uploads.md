@@ -177,6 +177,30 @@ escapes.
 The build id is deliberately **absent**. Two builds with identical content then carry identical
 manifest hashes, which is what makes the hash usable as a content identity.
 
+## Replacing a build
+
+A version holds one ready build per platform and architecture, and a second is a 409. `"replace": true`
+on step 1 asks for the other meaning: the new build is created as `uploading`, with `replacesBuildId`
+naming the one it will take the place of, and steps 2 to 4 are the usual ones.
+
+**The exchange is the last statement of step 4.** The old row goes and the new one becomes `ready`
+together, so a player asks before or after and never in between. An upload that fails, or is abandoned,
+leaves the old build as it was.
+
+- There is one replacement in flight per build. Asking again answers with the same one, to resume it.
+- With nothing ready to replace the request is a 409, not an ordinary upload: the caller believes
+  something that is not true.
+- If the old build is deleted meanwhile, the new one becomes an ordinary unfinished build.
+- **On a published version it keeps the `readyAt` of the old one.** A client offers the newest `readyAt`
+  among published versions, so with today's date a corrected 1.0 would overtake 1.1.
+- The Android rules hold against every other build. Against the one being replaced, the package and the
+  signer must match, and on a published version the `versionCode` must be greater: a phone that has the
+  old one compares nothing else.
+- A developer token also needs `versions.publish` when the version is published.
+
+`/capabilities` says `builds.replace: true`. A client must not send `replace` without it: an older
+server ignores the field and answers 409.
+
 ## Android builds
 
 An Android build is **one signed `.apk`**, which is also its entrypoint, with no `launchArgs`. The

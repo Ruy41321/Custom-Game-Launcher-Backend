@@ -184,6 +184,12 @@ installed stops being offered that version as an update, and one who has not sto
 all. That is the trade `visibility: draft` already makes for a whole game, and it is the
 reversible thing standing beside a DELETE that is not.
 
+## Developer tokens
+
+Every write here is open to one, within its scopes and its games. `publish: true` on a new version and
+a visibility other than `draft` on a new game need the scope of what they do, not only the one of the
+route: [developer-tokens.md](developer-tokens.md).
+
 ## Ownership
 
 `CatalogService::editableGame` resolves a game and checks ownership in one place, and every

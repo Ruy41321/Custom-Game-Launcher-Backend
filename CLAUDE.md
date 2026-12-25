@@ -183,6 +183,9 @@ layout accepts it later as an additional blob kind, with no schema change.
 | D69 | **A game's kinds are a fixed list in this repository, ten at most, published by `/capabilities`** | Filtering by kind works only if two publishers mean the same thing by the same word, so the list is `domain/GameTag.cpp` and an unknown one is a refusal and not a new tag. They are keys and not names: the client translates them, and shows a key it has no word for made readable, so adding one here needs no client release. `text[]` with a GIN index, because the question is always "has all of these". Several tags narrow a search. Removing a tag from the list would leave games carrying it, so tags are only ever added. | Free text (`roguelike`, `rogue-like`, `Rogue`); a table and a join (a vocabulary that changes with the code anyway); an enum type (D64's trap about using a value in the transaction that adds it) |
 | D70 | **Featuring a game is the operator's, and it is a time and not a flag** | It needs `admin.games.manage`, which no publisher holds: a publisher who could feature their own game would, and then nothing is featured. A publisher gets 403 on their own game, 404 on one they cannot see. Only a public game can be featured, and one that stops being public leaves the list without anybody remembering to take it out, because the list is a filter on Explore. `featured_at` gives the order, the latest first. | A flag in `PATCH /games/{id}` (the publisher's route); an ordering to maintain by hand (a screen for a list of three); a configuration value (a restart to change the front page) |
 | D71 | **Popular means how many accounts have downloaded a game, from what is already recorded** | `download_events` has the account for every plan, so `sort=popular` counts distinct accounts. Not downloads, because every update is one and a game would climb by being updated often; and not the publisher, whose tests would count. An erased account stops counting. Only the order leaves the server, never the number, and nothing new is stored, so the privacy policy stands as it is. | Time played (a new thing to collect about people, and a policy to change); counting devices (a device id, which is the same thing); a counter on `games` (a second answer that drifts from the events) |
+| D72 | **A program publishes with a credential of its own, which can do part of what its account can, and every route refuses it until somebody lists it** | A developer wants to tell an AI "publish my build". A password and a 15 minute token do not suit that, and a long session would hand over the whole account. A developer token has scopes, games and an expiry, and its rights are the intersection with the account's current ones. `TokenRoutePolicy` is a list of what is open, so a new route is closed by default, and the services ask again where the answer is in the body or in the row. `admin.*` never reaches a token. Changing the password revokes them all. [developer-tokens.md](Documentation/developer-tokens.md) | JWTs with a long life (cannot be revoked, and carry old permissions); OAuth (a consent screen and a client registry for one publisher and one tool); a scope check in each controller (one forgotten is one open) |
+| D73 | **Every change made with a developer token is audited with its name, in the same statement** | Its owner did not press the button, and may have to find out which program did. A person's own edits are still not recorded | Auditing everything (a record of what people do that nobody asked for) |
+| D74 | **A build is replaced by a second row that takes the place of the first when it is finished** | Deleting and uploading again left players with nothing in between. The exchange is in the statement that makes the build `ready`. On a published version it keeps the old `ready_at`, because clients offer the newest and a corrected 1.0 would overtake 1.1 | Overwriting the files of the same build (its id would mean two contents, and installs compare ids); several builds per target with a pointer to the current one (every reader would have to follow it) |
 
 ---
 
@@ -1174,6 +1177,17 @@ not deployed. 870 tests.
 - ✅ `tags` on create and edit, `?tags=a,b` and `?featured=true` on Explore
 - ✅ `PUT` and `DELETE /games/{id}/featured`
 - ⬜ Deploying it: the launcher shows neither feature against a server without it
+
+### Developer tokens and replacing a build — 2026-12-25
+
+The reasoning is **D72**, **D73** and **D74**. On `feat/developer-tokens`, not pushed and not deployed.
+903 tests.
+
+- ✅ **Migration 0012**: `developer_tokens` and the games of each. **Migration 0013**: replacing a build
+- ✅ Tried end to end on the local server through the client's `gldev`, from the command line and as an
+  MCP server: create, draft, publish, replace, withdraw, delete, and what each missing scope refuses
+- ⬜ Deploying it. **An older image does not work on a database with 0013**: creating a build relies on
+  a constraint that is gone, so going back takes the dump and not only the image
 
 ---
 

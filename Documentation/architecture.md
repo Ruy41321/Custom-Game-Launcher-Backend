@@ -126,7 +126,10 @@ what anybody has left, and no secret from the configuration appears at all.
   "media":    { "maxBytes": 5242880, "maxScreenshotsPerGame": 12, "maxAltTextLength": 300,
                 "contentTypes": ["image/png", "image/jpeg", "image/webp"] },
   "catalog":  { "maxPageSize": 100, "defaultPageSize": 20, "maxPatchNotePageSize": 100 },
-  "updates":  { "fullDownloadThresholdRatio": 0.7 }
+  "updates":  { "fullDownloadThresholdRatio": 0.7 },
+  "builds":   { "platforms": ["windows", "linux", "macos", "android"], "replace": true },
+  "developerTokens": { "scopes": ["read", "…"], "defaultLifetimeDays": 90, "maxLifetimeDays": 366,
+                       "maxActive": 20, "maxNameLength": 100 }
 }
 ```
 
