@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 270" width="1000" height="270" role="img">
+<title>Refresh tokens work once and reuse revokes the session</title>
+<style>text{font-family:"Segoe UI",Helvetica,Arial,sans-serif}.m{font-family:Consolas,Menlo,"DejaVu Sans Mono",monospace}</style>
+<defs><marker id="ab5aab8" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b5aab8"/></marker><marker id="aa48bff" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a48bff"/></marker><marker id="a55d6a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#55d6a3"/></marker><marker id="aff8f80" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff8f80"/></marker><marker id="affc861" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffc861"/></marker></defs>
+<rect width="1000" height="270" rx="16" fill="#151216"/>
+<text x="30" y="44" font-size="18" fill="#f4f0f3" font-weight="700" text-anchor="start">A refresh token works once</text>
+<rect x="30" y="76" width="190" height="66" rx="10" fill="#231e25" stroke="#4a414e" stroke-width="1.5"/>
+<text x="125.0" y="104.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Sign in</text>
+<text x="125.0" y="124.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">password, Argon2id</text>
+<path d="M220,109 L276,109" fill="none" stroke="#b5aab8" stroke-width="2" marker-end="url(#ab5aab8)"/>
+<rect x="280" y="76" width="190" height="66" rx="10" fill="#231e25" stroke="#4a414e" stroke-width="1.5"/>
+<text x="375.0" y="104.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Token 1</text>
+<text x="375.0" y="124.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">used, now retired</text>
+<path d="M470,109 L526,109" fill="none" stroke="#b5aab8" stroke-width="2" marker-end="url(#ab5aab8)"/>
+<rect x="530" y="76" width="190" height="66" rx="10" fill="#231e25" stroke="#4a414e" stroke-width="1.5"/>
+<text x="625.0" y="104.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Token 2</text>
+<text x="625.0" y="124.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">used, now retired</text>
+<path d="M720,109 L776,109" fill="none" stroke="#b5aab8" stroke-width="2" marker-end="url(#ab5aab8)"/>
+<rect x="780" y="76" width="190" height="66" rx="10" fill="#231e25" stroke="#55d6a3" stroke-width="1.5"/>
+<text x="875.0" y="104.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Token 3</text>
+<text x="875.0" y="124.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">the live one</text>
+<rect x="280" y="186" width="190" height="58" rx="10" fill="#231e25" stroke="#ff8f80" stroke-width="1.5"/>
+<text x="375.0" y="210.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Token 1 again?</text>
+<text x="375.0" y="230.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">a thief, or a mistake</text>
+<path d="M375,142 L375,182" fill="none" stroke="#ff8f80" stroke-width="2" marker-end="url(#aff8f80)"/>
+<rect x="530" y="186" width="440" height="58" rx="10" fill="#231e25" stroke="#ff8f80" stroke-width="1.5"/>
+<text x="750.0" y="210.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">The whole session is revoked</text>
+<text x="750.0" y="230.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">whoever copied it is out, the owner signs in again</text>
+<path d="M470,215 L526,215" fill="none" stroke="#ff8f80" stroke-width="2" marker-end="url(#aff8f80)"/>
+</svg>
