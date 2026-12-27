@@ -5,6 +5,7 @@
 
 #include "domain/Media.h"
 #include "domain/Role.h"
+#include "domain/TokenAudit.h"
 #include "domain/Validation.h"
 
 namespace launcher::services {
@@ -25,6 +26,11 @@ constexpr const char* CANNOT_BROWSE = "you cannot browse the catalog";
 constexpr const char* CANNOT_PUBLISH = "you cannot publish games";
 constexpr const char* CANNOT_MANAGE = "you cannot manage accounts";
 constexpr const char* NO_SUCH_SESSION = "this session no longer belongs to an account";
+
+/// The profile is the account's, so the account is the entity.
+std::optional<domain::NewAuditEntry> profileAudit(const Actor& actor, const char* action) {
+    return domain::tokenAudit(actor, action, domain::auditEntities::USER);
+}
 
 } // namespace
 
@@ -99,7 +105,8 @@ drogon::Task<Profile> PublisherService::setBio(Actor actor, std::string bio) con
     if (auto check = domain::validateBio(bio); !check.ok()) {
         co_return Profile::failure(check.error());
     }
-    if (!co_await publishers_.setBio(actor.userId, std::move(bio))) {
+    auto audit = profileAudit(actor, domain::auditActions::PROFILE_BIO_CHANGED);
+    if (!co_await publishers_.setBio(actor.userId, std::move(bio), std::move(audit))) {
         co_return Profile::failure(ErrorCode::Unauthenticated, NO_SUCH_SESSION);
     }
     co_return co_await own(std::move(actor));
@@ -130,7 +137,8 @@ drogon::Task<Profile> PublisherService::setAvatar(Actor actor, std::string bytes
     }
 
     const auto key = std::move(stored).value();
-    const auto replaced = co_await publishers_.setAvatar(actor.userId, key);
+    auto audit = profileAudit(actor, domain::auditActions::PROFILE_PICTURE_CHANGED);
+    const auto replaced = co_await publishers_.setAvatar(actor.userId, key, std::move(audit));
     if (!replaced.has_value()) {
         co_await pictures_.reclaim(key);
         co_return Profile::failure(ErrorCode::Unauthenticated, NO_SUCH_SESSION);
@@ -143,7 +151,9 @@ drogon::Task<VoidResult> PublisherService::removeAvatar(Actor actor) const {
     if (!actor.can(permissions::GAME_PUBLISH)) {
         co_return VoidResult::failure(ErrorCode::Forbidden, CANNOT_PUBLISH);
     }
-    const auto replaced = co_await publishers_.setAvatar(actor.userId, {});
+    auto audit = profileAudit(actor, domain::auditActions::PROFILE_PICTURE_CHANGED);
+    const auto replaced =
+        co_await publishers_.setAvatar(actor.userId, std::string{}, std::move(audit));
     if (!replaced.has_value()) {
         co_return VoidResult::failure(ErrorCode::Unauthenticated, NO_SUCH_SESSION);
     }

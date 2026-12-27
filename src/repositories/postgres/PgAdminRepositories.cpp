@@ -173,6 +173,11 @@ drogon::Task<std::optional<AdminUserSummary>> PgAdminUserRepository::setActive(
                 WHERE user_id = $1::uuid AND revoked_at IS NULL
                   AND NOT $2::boolean AND EXISTS (SELECT 1 FROM updated)
             ),
+            retired AS (
+                UPDATE developer_tokens SET revoked_at = now()
+                WHERE user_id = $1::uuid AND revoked_at IS NULL
+                  AND NOT $2::boolean AND EXISTS (SELECT 1 FROM updated)
+            ),
             logged AS ()") + AUDIT_INSERT +
                                                           R"(
                 SELECT NULLIF($3, '')::uuid, $4, $5, $6, $7::jsonb FROM updated
@@ -208,6 +213,11 @@ drogon::Task<std::optional<AdminUserSummary>> PgAdminUserRepository::setTemporar
             ),
             revoked AS (
                 UPDATE refresh_tokens SET revoked_at = now()
+                WHERE user_id = $1::uuid AND revoked_at IS NULL
+                  AND EXISTS (SELECT 1 FROM updated)
+            ),
+            retired AS (
+                UPDATE developer_tokens SET revoked_at = now()
                 WHERE user_id = $1::uuid AND revoked_at IS NULL
                   AND EXISTS (SELECT 1 FROM updated)
             ),

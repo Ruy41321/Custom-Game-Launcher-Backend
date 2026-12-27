@@ -4,6 +4,7 @@
 
 #include "app/AppContext.h"
 #include "app/HttpError.h"
+#include "common/ClientAddress.h"
 #include "common/Error.h"
 #include "common/Logging.h"
 #include "filters/AuthRateLimitFilter.h"
@@ -36,7 +37,8 @@ void MailRateLimitFilter::doFilter(const drogon::HttpRequestPtr& request,
     }
 
     const auto retryAfter = limiter.retryAfter(client);
-    spdlog::warn("rate limited mail requests from client={}", common::escapeJson(client));
+    spdlog::warn("rate limited mail requests from client={}",
+                 common::escapeJson(common::maskedForLog(client)));
 
     auto response = app::makeErrorResponse(
         Error{ErrorCode::RateLimited, "too many messages requested; please wait and try again"},

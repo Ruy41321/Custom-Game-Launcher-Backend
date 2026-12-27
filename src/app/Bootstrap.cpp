@@ -9,6 +9,7 @@
 #include <exception>
 
 #include "common/Logging.h"
+#include "services/AuthService.h"
 #include "services/UploadService.h"
 
 #include "app/AppContext.h"
@@ -67,6 +68,21 @@ void scheduleCrashReportSweeper(uint32_t intervalSeconds) {
                 co_await AppContext::instance().crashReportService().sweepExpired();
             } catch (const std::exception& e) {
                 spdlog::warn("crash report sweep failed: {}", common::escapeJson(e.what()));
+            }
+        });
+    });
+}
+
+void scheduleTokenSweeper(uint32_t intervalSeconds) {
+    // An expired session is refused whether its row is there or not, so the row is only the
+    // address and the program somebody once signed in from.
+    drogon::app().getLoop()->runEvery(static_cast<double>(intervalSeconds), []() {
+        drogon::async_run([]() -> drogon::Task<> {
+            try {
+                co_await AppContext::instance().authService().sweepExpiredTokens();
+                co_await AppContext::instance().developerTokenService().sweepFinished();
+            } catch (const std::exception& e) {
+                spdlog::warn("token sweep failed: {}", common::escapeJson(e.what()));
             }
         });
     });
@@ -162,6 +178,7 @@ int runServer(const AppConfig& config) {
         configureBodyLimits(config);
         scheduleUploadSweeper(config.uploads.sweepIntervalSeconds);
         scheduleBlobCollector(config.retention.sweepIntervalSeconds);
+        scheduleTokenSweeper(config.auth.tokenSweepIntervalSeconds);
         if (config.crashReports.enabled) {
             scheduleCrashReportSweeper(config.crashReports.sweepIntervalSeconds);
         }

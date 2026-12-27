@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "common/Result.h"
+#include "domain/AuditEntry.h"
 
 namespace launcher::domain {
 
@@ -46,6 +47,7 @@ struct NewPatchNote {
     std::string bodyMarkdown;
     std::string authorUserId;
     bool publish{false};
+    std::optional<NewAuditEntry> audit;
 };
 
 /// A partial update. An absent field is left untouched.
@@ -57,6 +59,7 @@ struct PatchNoteUpdate {
     /// Publishing and unpublishing are the same field, because a note that went out by
     /// mistake has to be able to come back.
     std::optional<bool> published;
+    std::optional<NewAuditEntry> audit; ///< not a field of the note
 
     bool empty() const { return !title && !bodyMarkdown && !gameVersionId && !published; }
 };

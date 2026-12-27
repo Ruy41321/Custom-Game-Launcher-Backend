@@ -43,6 +43,14 @@ class GameController : public drogon::HttpController<GameController> {
                   "/api/v1/games/{1}",
                   drogon::Delete,
                   "launcher::filters::JwtAuthFilter");
+    ADD_METHOD_TO(GameController::feature,
+                  "/api/v1/games/{1}/featured",
+                  drogon::Put,
+                  "launcher::filters::JwtAuthFilter");
+    ADD_METHOD_TO(GameController::unfeature,
+                  "/api/v1/games/{1}/featured",
+                  drogon::Delete,
+                  "launcher::filters::JwtAuthFilter");
     ADD_METHOD_TO(GameController::createVersion,
                   "/api/v1/games/{1}/versions",
                   drogon::Post,
@@ -81,6 +89,14 @@ class GameController : public drogon::HttpController<GameController> {
     drogon::Task<> deleteGame(drogon::HttpRequestPtr request,
                               std::function<void(const drogon::HttpResponsePtr&)> callback,
                               std::string idOrSlug);
+
+    drogon::Task<> feature(drogon::HttpRequestPtr request,
+                           std::function<void(const drogon::HttpResponsePtr&)> callback,
+                           std::string idOrSlug);
+
+    drogon::Task<> unfeature(drogon::HttpRequestPtr request,
+                             std::function<void(const drogon::HttpResponsePtr&)> callback,
+                             std::string idOrSlug);
 
     drogon::Task<> createVersion(drogon::HttpRequestPtr request,
                                  std::function<void(const drogon::HttpResponsePtr&)> callback,

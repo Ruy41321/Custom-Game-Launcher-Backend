@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <charconv>
+#include <sstream>
 
 #include "app/AppContext.h"
 #include "app/HttpError.h"
+#include "domain/GameTag.h"
 #include "filters/JwtAuthFilter.h"
 
 namespace launcher::controllers::v1 {
@@ -42,7 +44,7 @@ std::string mediaUrlFor(const std::string& storageKey) {
 
 domain::Actor actorOf(const drogon::HttpRequestPtr& request) {
     const auto& claims = filters::requireClaims(request);
-    return domain::Actor{claims.userId, claims.permissions};
+    return domain::Actor{claims.userId, claims.permissions, claims.developerToken};
 }
 
 drogon::HttpResponsePtr jsonResponse(const drogon::HttpRequestPtr& request,
@@ -93,6 +95,13 @@ Json::Value gameToJson(const domain::Game& game) {
         platforms.append(domain::toString(platform));
     }
     json["platforms"] = platforms;
+
+    Json::Value tags(Json::arrayValue);
+    for (const auto& tag : game.tags) {
+        tags.append(tag);
+    }
+    json["tags"] = tags;
+    json["featured"] = game.featured;
     return json;
 }
 
@@ -149,6 +158,9 @@ Json::Value buildToJson(const domain::Build& build) {
     json["launchArgs"] = build.defaultLaunchArgs;
     json["createdAt"] = build.createdAt;
     json["readyAt"] = build.readyAt;
+    if (!build.replacesBuildId.empty()) {
+        json["replacesBuildId"] = build.replacesBuildId;
+    }
     if (build.android.has_value()) {
         Json::Value android;
         android["packageName"] = build.android->packageName;
@@ -245,6 +257,8 @@ repositories::GameQuery gameQueryOf(const drogon::HttpRequestPtr& request,
         query.sort = repositories::GameSort::Title;
     } else if (sort == "recent") {
         query.sort = repositories::GameSort::RecentlyAdded;
+    } else if (sort == "popular") {
+        query.sort = repositories::GameSort::Popular;
     }
 
     // A name nobody publishes for is refused rather than ignored: ignoring it would answer
@@ -265,6 +279,18 @@ repositories::GameQuery gameQueryOf(const drogon::HttpRequestPtr& request,
                                        "category must be one of: game, other, all");
         }
     }
+
+    std::istringstream tags(request->getParameter("tags"));
+    std::string tag;
+    while (std::getline(tags, tag, ',')) {
+        if (!domain::isGameTag(tag)) {
+            throw common::ApiException(common::ErrorCode::InvalidInput,
+                                       "tags must be names listed under catalog.tags in "
+                                       "/capabilities");
+        }
+        query.tags.push_back(tag);
+    }
+    query.onlyFeatured = request->getParameter("featured") == "true";
 
     query.limit = std::clamp(
         parseInt(request->getParameter("pageSize"), repositories::DEFAULT_GAME_PAGE_SIZE),

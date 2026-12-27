@@ -179,6 +179,10 @@ Registration is the conscious exception. Telling someone "that address is alread
 registered" is the only way they can act on it, and the same fact is obtainable from the
 reset flow anyway. The trade is accepted rather than overlooked.
 
+**Developer token** — a third credential, for programs: months long, a hash in the database, and only
+part of its account's rights. It arrives in the same header and is told apart by its `gldev_` prefix.
+Most routes refuse it. See [developer-tokens.md](developer-tokens.md).
+
 ## Authorization
 
 Roles and permissions are rows (see `migrations/0001_initial_schema.sql`), never an enum, so
@@ -233,6 +237,7 @@ anonymous row, which is the whole point.
 | Goes | Stays |
 |---|---|
 | Every refresh token — a live session after an erasure is the one thing an erasure exists to rule out | Published games, their versions and builds, so other people's installs keep updating |
+| Every developer token | |
 | Every pending verification and password-reset link | Patch notes, now written by "Deleted account" |
 | The library (`user_games`) | Audit entries, whose actor is that anonymous row |
 | The `user_id` on `download_events`, set to null | The `download_events` rows themselves, so the deployment's totals do not move |
@@ -286,7 +291,7 @@ The limiter is in-process. That is correct for the single-node deployment this p
 targets and deliberately avoids adding Redis to the compose stack. If the API is ever scaled
 out, the buckets become a shared-store problem.
 
-A second, looser bucket applies to a caller that already holds a token: `JwtAuthFilter` charges
+A second, looser bucket applies to a caller that already holds a token, a developer token included: `JwtAuthFilter` charges
 every authenticated request against the **account**, so a valid token is no longer a ceiling of
 its own. It lives in the filter rather than on each route so no route can be added without it.
 Numbers, reasoning and the interaction with an upload are in

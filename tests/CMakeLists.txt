@@ -13,6 +13,7 @@ add_executable(launcher_unit_tests
     unit/MigrationPlanTest.cpp
     unit/ValidationTest.cpp
     unit/ValidationRulesTest.cpp
+    unit/DeveloperTokenTest.cpp
     unit/PasswordHasherTest.cpp
     unit/JwtTokenServiceTest.cpp
     unit/AuthServiceTest.cpp
@@ -80,6 +81,7 @@ add_executable(launcher_integration_tests
     integration/PublisherEndpointTest.cpp
     integration/UploadEndpointTest.cpp
     integration/AndroidBuildEndpointTest.cpp
+    integration/DeveloperTokenEndpointTest.cpp
     integration/DownloadEndpointTest.cpp
     integration/RetentionEndpointTest.cpp
     integration/PatchNoteEndpointTest.cpp

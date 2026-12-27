@@ -29,7 +29,11 @@ class PgGameRepository : public IGameRepository {
 
     drogon::Task<GamePage> search(GameQuery query) const override;
 
-    drogon::Task<std::optional<RemovedGame>> remove(std::string id) const override;
+    drogon::Task<>
+    setFeatured(std::string id, bool featured, domain::NewAuditEntry audit) const override;
+
+    drogon::Task<std::optional<RemovedGame>>
+    remove(std::string id, std::optional<domain::NewAuditEntry> audit) const override;
 
   private:
     drogon::orm::DbClientPtr database_;
@@ -50,7 +54,8 @@ class PgGameVersionRepository : public IGameVersionRepository {
     drogon::Task<std::optional<domain::GameVersion>>
     update(std::string id, domain::GameVersionUpdate changes) const override;
 
-    drogon::Task<bool> remove(std::string id) const override;
+    drogon::Task<bool> remove(std::string id,
+                              std::optional<domain::NewAuditEntry> audit) const override;
 
   private:
     drogon::orm::DbClientPtr database_;
@@ -61,6 +66,9 @@ class PgBuildRepository : public IBuildRepository {
     explicit PgBuildRepository(drogon::orm::DbClientPtr database);
 
     drogon::Task<common::Result<domain::Build>> create(domain::NewBuild build) const override;
+
+    drogon::Task<common::Result<domain::Build>>
+    createReplacement(domain::NewBuild build) const override;
 
     drogon::Task<std::optional<domain::Build>> findById(std::string id) const override;
 
@@ -83,7 +91,8 @@ class PgBuildRepository : public IBuildRepository {
 
     drogon::Task<bool> markFailed(std::string buildId) const override;
 
-    drogon::Task<bool> remove(std::string buildId) const override;
+    drogon::Task<bool> remove(std::string buildId,
+                              std::optional<domain::NewAuditEntry> audit) const override;
 
   private:
     drogon::orm::DbClientPtr database_;
@@ -102,7 +111,8 @@ class PgMediaRepository : public IMediaRepository {
     drogon::Task<std::optional<domain::GameMedia>>
     update(std::string id, domain::GameMediaUpdate changes) const override;
 
-    drogon::Task<std::optional<domain::GameMedia>> remove(std::string id) const override;
+    drogon::Task<std::optional<domain::GameMedia>>
+    remove(std::string id, std::optional<domain::NewAuditEntry> audit) const override;
 
     drogon::Task<int> countForGame(std::string gameId, domain::MediaKind kind) const override;
 
@@ -126,7 +136,8 @@ class PgPatchNoteRepository : public IPatchNoteRepository {
     drogon::Task<std::optional<domain::PatchNote>>
     update(std::string id, domain::PatchNoteUpdate changes) const override;
 
-    drogon::Task<bool> remove(std::string id) const override;
+    drogon::Task<bool> remove(std::string id,
+                              std::optional<domain::NewAuditEntry> audit) const override;
 
   private:
     drogon::orm::DbClientPtr database_;

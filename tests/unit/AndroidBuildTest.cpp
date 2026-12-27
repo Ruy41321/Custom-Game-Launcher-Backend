@@ -29,6 +29,26 @@ AndroidRelease release(std::string buildId, int minor, int64_t versionCode) {
     return AndroidRelease{std::move(buildId), package(versionCode), 1, minor, 0};
 }
 
+TEST(AndroidUpdateTest, AReplacementIsComparedWithWhatPhonesHave) {
+    const std::vector<AndroidRelease> existing{
+        release("a", 1, 10), release("b", 2, 20), release("c", 3, 30)};
+
+    auto draft = release("new", 2, 20);
+    draft.replacesBuildId = "b";
+    EXPECT_TRUE(validateAndroidUpdate(draft, existing).ok()) << "nobody has the draft";
+
+    auto live = draft;
+    live.replacesPublished = true;
+    EXPECT_FALSE(validateAndroidUpdate(live, existing).ok()) << "phones would keep the old one";
+    live.package.versionCode = 21;
+    EXPECT_TRUE(validateAndroidUpdate(live, existing).ok());
+    live.package.versionCode = 30;
+    EXPECT_FALSE(validateAndroidUpdate(live, existing).ok()) << "the next version has it";
+
+    draft.package.signerSha256 = std::string(64, 'b');
+    EXPECT_FALSE(validateAndroidUpdate(draft, existing).ok()) << "the key never changes";
+}
+
 TEST(AndroidPackageTest, AcceptsAnOrdinaryPackage) {
     EXPECT_TRUE(validateAndroidPackage(package()).ok());
 }

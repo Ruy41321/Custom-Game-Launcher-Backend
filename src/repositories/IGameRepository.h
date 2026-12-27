@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "common/Result.h"
+#include "domain/AuditEntry.h"
 #include "domain/Catalog.h"
 
 namespace launcher::repositories {
@@ -17,6 +18,7 @@ enum class GameSort {
     ReleaseDate, ///< default for both the library and Explore
     Title,
     RecentlyAdded,
+    Popular, ///< by how many accounts have downloaded it
 };
 
 inline constexpr int DEFAULT_GAME_PAGE_SIZE = 20;
@@ -37,6 +39,13 @@ struct GameQuery {
     std::optional<domain::BuildPlatform> platform;
     /// Absent means every category.
     std::optional<domain::GameCategory> category;
+    /// Only games carrying every one of these. Empty means every game.
+    std::vector<std::string> tags;
+    /// Only what the operator put forward, the latest choice first whatever `sort` says.
+    bool onlyFeatured{false};
+    /// Only these games. Absent means every game; an empty list means none, which is what a
+    /// developer token whose last game was deleted has to see.
+    std::optional<std::vector<std::string>> gameIds;
 };
 
 struct GamePage {
@@ -74,8 +83,14 @@ class IGameRepository {
 
     virtual drogon::Task<GamePage> search(GameQuery query) const = 0;
 
+    /// Writes the audit entry with the change. A game already in that state is left alone and
+    /// records nothing.
+    virtual drogon::Task<>
+    setFeatured(std::string id, bool featured, domain::NewAuditEntry audit) const = 0;
+
     /// Nullopt when no game has that id, so a second delete is a 404 rather than a success.
-    virtual drogon::Task<std::optional<RemovedGame>> remove(std::string id) const = 0;
+    virtual drogon::Task<std::optional<RemovedGame>>
+    remove(std::string id, std::optional<domain::NewAuditEntry> audit) const = 0;
 };
 
 } // namespace launcher::repositories

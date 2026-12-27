@@ -35,7 +35,7 @@ void AuthRateLimitFilter::doFilter(const drogon::HttpRequestPtr& request,
 
     const auto retryAfter = limiter.retryAfter(client);
     spdlog::warn("rate limited client={} path={}",
-                 common::escapeJson(client),
+                 common::escapeJson(common::maskedForLog(client)),
                  common::escapeJson(request->path()));
 
     auto response = app::makeErrorResponse(

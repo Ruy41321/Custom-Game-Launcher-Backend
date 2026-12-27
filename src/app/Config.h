@@ -130,6 +130,8 @@ struct AuthConfig {
     uint32_t refreshTokenTtlSeconds{2592000};
     uint32_t emailVerificationTtlSeconds{86400};
     uint32_t passwordResetTtlSeconds{3600};
+    /// How often expired sessions and links are deleted.
+    uint32_t tokenSweepIntervalSeconds{3600};
     /// Turned off in development, where there is no mail transport to deliver the link.
     bool requireVerifiedEmail{true};
     /// 0 selects libsodium's INTERACTIVE profile; see decision D14 in CLAUDE.md.

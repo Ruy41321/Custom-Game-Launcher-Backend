@@ -205,6 +205,8 @@ Result<AppConfig> AppConfig::parse(std::string_view json, const common::EnvLooku
         auth, "emailVerificationTtlSeconds", config.auth.emailVerificationTtlSeconds);
     config.auth.passwordResetTtlSeconds =
         readInt<uint32_t>(auth, "passwordResetTtlSeconds", config.auth.passwordResetTtlSeconds);
+    config.auth.tokenSweepIntervalSeconds =
+        readInt<uint32_t>(auth, "tokenSweepIntervalSeconds", config.auth.tokenSweepIntervalSeconds);
     config.auth.requireVerifiedEmail =
         readBool(auth, "requireVerifiedEmail", config.auth.requireVerifiedEmail);
     config.auth.argon2OperationsLimit =

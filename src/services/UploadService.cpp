@@ -10,6 +10,7 @@
 #include "common/Hash.h"
 #include "common/Logging.h"
 #include "domain/Role.h"
+#include "domain/TokenAudit.h"
 #include "domain/Validation.h"
 #include "storage/ApkArchive.h"
 
@@ -65,6 +66,10 @@ UploadService::writableBuild(Actor actor, std::string buildId) const {
     const auto ownership = co_await builds_.findOwnership(buildId);
     if (!ownership.has_value() || !domain::mayPublishBuild(*ownership, actor)) {
         co_return Result<domain::BuildOwnership>::failure(ErrorCode::NotFound, NO_SUCH_BUILD);
+    }
+    if (!actor.allows(domain::TokenScope::UploadBuilds)) {
+        co_return Result<domain::BuildOwnership>::failure(
+            domain::tokenScopeMissing(domain::TokenScope::UploadBuilds));
     }
     if (ownership->status != domain::BuildStatus::Uploading) {
         co_return Result<domain::BuildOwnership>::failure(ErrorCode::Conflict,
@@ -182,6 +187,14 @@ drogon::Task<Result<UploadSession>> UploadService::sessionStatus(Actor actor,
     const auto session = co_await sessions_.findById(sessionId);
     if (!session.has_value() || session->userId != actor.userId) {
         co_return Result<UploadSession>::failure(ErrorCode::NotFound, NO_SUCH_SESSION);
+    }
+    // The session belongs to the account, and a token may hold only some of its games. Asked for
+    // tokens alone: a session reaches everything its account owns, and this runs per chunk.
+    if (actor.token.has_value()) {
+        const auto ownership = co_await builds_.findOwnership(session->buildId);
+        if (!ownership.has_value() || !domain::mayPublishBuild(*ownership, actor)) {
+            co_return Result<UploadSession>::failure(ErrorCode::NotFound, NO_SUCH_SESSION);
+        }
     }
     co_return Result<UploadSession>::success(*session);
 }
@@ -348,6 +361,8 @@ drogon::Task<VoidResult> UploadService::checkAndroid(domain::BuildOwnership buil
     candidate.versionMajor = build.versionMajor;
     candidate.versionMinor = build.versionMinor;
     candidate.versionPatch = build.versionPatch;
+    candidate.replacesBuildId = build.replacesBuildId;
+    candidate.replacesPublished = build.versionPublished;
     co_return domain::validateAndroidUpdate(candidate,
                                             co_await builds_.androidReleasesFor(build.gameId));
 }
@@ -357,6 +372,13 @@ UploadService::finalizeBuild(Actor actor, std::string buildId, FinalizeBuildComm
     auto build = co_await writableBuild(actor, buildId);
     if (!build.ok()) {
         co_return Result<domain::Build>::failure(build.error());
+    }
+
+    // Asked again here and not only when the build was created: the version may have been
+    // published since, and finishing the build is what puts it in front of players.
+    if (build.value().versionPublished && !actor.allows(domain::TokenScope::PublishVersions)) {
+        co_return Result<domain::Build>::failure(
+            domain::tokenScopeMissing(domain::TokenScope::PublishVersions));
     }
 
     const auto entrypoint = domain::trim(command.entrypointRelativePath);
@@ -423,6 +445,17 @@ UploadService::finalizeBuild(Actor actor, std::string buildId, FinalizeBuildComm
     const auto document = domain::canonicalManifestDocument(
         manifest.files, manifest.entrypointRelativePath, manifest.defaultLaunchArgs);
     manifest.manifestSha256 = common::sha256Hex(document);
+
+    std::vector<domain::AuditField> recorded{{"gameId", build.value().gameId},
+                                             {"versionId", build.value().gameVersionId},
+                                             {"platform", toString(build.value().platform)}};
+    if (!build.value().replacesBuildId.empty()) {
+        recorded.emplace_back("replacedBuildId", build.value().replacesBuildId);
+    }
+    manifest.audit = domain::tokenAudit(actor,
+                                        domain::auditActions::BUILD_FINALIZED,
+                                        domain::auditEntities::BUILD,
+                                        std::move(recorded));
 
     auto finalized = co_await builds_.finalize(build.value().buildId, std::move(manifest));
     if (!finalized.has_value()) {

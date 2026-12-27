@@ -38,7 +38,8 @@ class IMediaRepository {
     update(std::string id, domain::GameMediaUpdate changes) const = 0;
 
     /// Returns the row that was removed, so its storage key can be considered for collection.
-    virtual drogon::Task<std::optional<domain::GameMedia>> remove(std::string id) const = 0;
+    virtual drogon::Task<std::optional<domain::GameMedia>>
+    remove(std::string id, std::optional<domain::NewAuditEntry> audit) const = 0;
 
     virtual drogon::Task<int> countForGame(std::string gameId, domain::MediaKind kind) const = 0;
 

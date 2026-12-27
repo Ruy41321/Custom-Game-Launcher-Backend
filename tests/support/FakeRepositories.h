@@ -302,7 +302,9 @@ class FakeRefreshTokenRepository : public repositories::IRefreshTokenRepository 
         co_return;
     }
 
-    drogon::Task<std::size_t> deleteExpired() const override { co_return 0U; }
+    drogon::Task<std::size_t> deleteExpired() const override {
+        co_return std::erase_if(entries, [](const Entry& entry) { return entry.record.expired; });
+    }
 };
 
 class FakeUserTokenRepository : public repositories::IUserTokenRepository {
@@ -347,6 +349,10 @@ class FakeUserTokenRepository : public repositories::IUserTokenRepository {
             }
         }
         co_return;
+    }
+
+    drogon::Task<std::size_t> deleteExpired() const override {
+        co_return std::erase_if(entries, [](const Entry& entry) { return entry.expired; });
     }
 };
 

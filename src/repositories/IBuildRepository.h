@@ -24,6 +24,7 @@ struct FinalizedManifest {
     /// Set for an Android build. Written in the same statement that makes the build ready, so
     /// there is never a ready Android build without them.
     std::optional<domain::AndroidPackage> android;
+    std::optional<domain::NewAuditEntry> audit;
 };
 
 class IBuildRepository {
@@ -32,6 +33,12 @@ class IBuildRepository {
 
     /// Conflict when the version already has a build for that platform and architecture.
     virtual drogon::Task<common::Result<domain::Build>> create(domain::NewBuild build) const = 0;
+
+    /// Starts a build that will take the place of the finished one for the same platform and
+    /// architecture, or returns the replacement already started for it. Conflict when there is no
+    /// finished build to replace.
+    virtual drogon::Task<common::Result<domain::Build>>
+    createReplacement(domain::NewBuild build) const = 0;
 
     virtual drogon::Task<std::optional<domain::Build>> findById(std::string id) const = 0;
 
@@ -46,7 +53,8 @@ class IBuildRepository {
     virtual drogon::Task<std::vector<domain::ManifestEntry>>
     filesFor(std::string buildId) const = 0;
 
-    /// Writes the file list and flips the build to `ready`, as one statement.
+    /// Writes the file list and flips the build to `ready`, as one statement. A replacement
+    /// deletes the build it replaces in the same statement, so there is no moment with neither.
     ///
     /// Nullopt when the build was not still `uploading`, which is how a second, concurrent
     /// finalize is rejected: the update matches no row and the file insert, gated on it,
@@ -68,7 +76,8 @@ class IBuildRepository {
     /// Deletes a build and the manifest rows hanging off it. The blobs those rows pointed at
     /// are left alone: they may still belong to other builds, and deciding that is the
     /// collector's job, not this one's.
-    virtual drogon::Task<bool> remove(std::string buildId) const = 0;
+    virtual drogon::Task<bool> remove(std::string buildId,
+                                      std::optional<domain::NewAuditEntry> audit) const = 0;
 };
 
 } // namespace launcher::repositories

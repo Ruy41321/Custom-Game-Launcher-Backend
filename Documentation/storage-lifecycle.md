@@ -42,6 +42,9 @@ Neither route touches the filesystem. That is not laziness, it is the only order
 safe with content-addressed storage: the same blob may still belong to three other builds, and
 the question of whether it does is asked once, later, by the collector.
 
+A build that is **replaced** leaves the same way: its row goes with the statement that finishes the new
+one, and its blobs wait for the collector ([builds-and-uploads.md](builds-and-uploads.md)).
+
 ## Deleting a game
 
 One `DELETE` removes the game row, and the database removes everything hanging off it: versions,

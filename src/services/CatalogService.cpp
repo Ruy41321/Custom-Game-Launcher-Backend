@@ -6,7 +6,9 @@
 #include <utility>
 
 #include "common/Logging.h"
+#include "domain/GameTag.h"
 #include "domain/Role.h"
+#include "domain/TokenAudit.h"
 #include "domain/Validation.h"
 #include "domain/ValidationRules.h"
 
@@ -67,6 +69,30 @@ VoidResult checkOptionalDate(const std::string& date) {
     return domain::validateReleaseDate(date);
 }
 
+using domain::TokenScope;
+
+namespace actions = domain::auditActions;
+namespace entities = domain::auditEntities;
+
+/// Which fields a change names, for the audit entry. The values are on the game itself, and a
+/// description is no use in a log.
+std::string changedFields(const domain::GameUpdate& changes) {
+    std::string fields;
+    const auto add = [&fields](bool present, const char* name) {
+        if (present) {
+            fields += fields.empty() ? name : std::string(",") + name;
+        }
+    };
+    add(changes.title.has_value(), "title");
+    add(changes.summary.has_value(), "summary");
+    add(changes.description.has_value(), "description");
+    add(changes.releaseDate.has_value(), "releaseDate");
+    add(changes.visibility.has_value(), "visibility");
+    add(changes.category.has_value(), "category");
+    add(changes.tags.has_value(), "tags");
+    return fields;
+}
+
 repositories::GameQuery clamped(repositories::GameQuery query) {
     query.limit = std::clamp(query.limit, 1, repositories::MAX_GAME_PAGE_SIZE);
     query.offset = std::max(query.offset, 0);
@@ -92,6 +118,15 @@ drogon::Task<Result<Game>> CatalogService::createGame(Actor actor,
                                                       CreateGameCommand command) const {
     if (!actor.can(domain::permissions::GAME_PUBLISH)) {
         co_return Result<Game>::failure(ErrorCode::Forbidden, "you cannot publish games");
+    }
+
+    if (!actor.allows(TokenScope::CreateGames)) {
+        co_return Result<Game>::failure(domain::tokenScopeMissing(TokenScope::CreateGames));
+    }
+    // Creating a game already public would be the way round the visibility scope.
+    if (command.visibility != domain::GameVisibility::Draft &&
+        !actor.allows(TokenScope::Visibility)) {
+        co_return Result<Game>::failure(domain::tokenScopeMissing(TokenScope::Visibility));
     }
 
     domain::NewGame game;
@@ -123,12 +158,27 @@ drogon::Task<Result<Game>> CatalogService::createGame(Actor actor,
         co_return Result<Game>::failure(check.error());
     }
 
+    auto tags = domain::validateGameTags(std::move(command.tags));
+    if (!tags.ok()) {
+        co_return Result<Game>::failure(tags.error());
+    }
+    game.tags = std::move(tags).value();
+
     if (game.slug.empty()) {
         game.slug = domain::slugify(game.title);
     }
     if (auto check = domain::validateSlug(game.slug); !check.ok()) {
         co_return Result<Game>::failure(check.error());
     }
+
+    if (actor.token.has_value() && !actor.token->allGames) {
+        game.grantToTokenId = actor.token->id;
+    }
+    game.audit =
+        domain::tokenAudit(actor,
+                           actions::GAME_CREATED,
+                           entities::GAME,
+                           {{"title", game.title}, {"visibility", toString(game.visibility)}});
 
     auto created = co_await games_.create(std::move(game));
     if (created.ok()) {
@@ -147,6 +197,15 @@ CatalogService::updateGame(Actor actor, std::string gameId, domain::GameUpdate c
     }
     if (changes.empty()) {
         co_return existing;
+    }
+
+    if (changes.visibility.has_value() && !actor.allows(TokenScope::Visibility)) {
+        co_return Result<Game>::failure(domain::tokenScopeMissing(TokenScope::Visibility));
+    }
+    const bool changesDetails = changes.title || changes.summary || changes.description ||
+                                changes.releaseDate || changes.category || changes.tags;
+    if (changesDetails && !actor.allows(TokenScope::EditGames)) {
+        co_return Result<Game>::failure(domain::tokenScopeMissing(TokenScope::EditGames));
     }
 
     if (changes.title.has_value()) {
@@ -180,11 +239,53 @@ CatalogService::updateGame(Actor actor, std::string gameId, domain::GameUpdate c
         }
     }
 
-    auto updated = co_await games_.update(gameId, std::move(changes));
+    if (changes.tags.has_value()) {
+        auto tags = domain::validateGameTags(std::move(*changes.tags));
+        if (!tags.ok()) {
+            co_return Result<Game>::failure(tags.error());
+        }
+        changes.tags = std::move(tags).value();
+    }
+
+    std::vector<domain::AuditField> recorded{{"fields", changedFields(changes)}};
+    if (changes.visibility.has_value()) {
+        recorded.emplace_back("visibility", toString(*changes.visibility));
+    }
+    changes.audit =
+        domain::tokenAudit(actor, actions::GAME_UPDATED, entities::GAME, std::move(recorded));
+
+    auto updated = co_await games_.update(existing.value().id, std::move(changes));
     if (!updated.has_value()) {
         co_return Result<Game>::failure(ErrorCode::NotFound, NO_SUCH_GAME);
     }
     co_return Result<Game>::success(std::move(*updated));
+}
+
+drogon::Task<Result<Game>>
+CatalogService::setFeatured(Actor actor, std::string idOrSlug, bool featured) const {
+    auto game = co_await visibleGame(actor, std::move(idOrSlug));
+    if (!game.ok()) {
+        co_return game;
+    }
+    if (!actor.managesAnyGame()) {
+        co_return Result<Game>::failure(ErrorCode::Forbidden,
+                                        "only an operator chooses the featured games");
+    }
+    if (featured && game.value().visibility != domain::GameVisibility::Public) {
+        co_return Result<Game>::failure(ErrorCode::Conflict, "only a public game can be featured");
+    }
+
+    domain::NewAuditEntry audit;
+    audit.actorUserId = actor.userId;
+    audit.action =
+        featured ? domain::auditActions::GAME_FEATURED : domain::auditActions::GAME_UNFEATURED;
+    audit.entityType = domain::auditEntities::GAME;
+    audit.metadata = {{"title", game.value().title}};
+    co_await games_.setFeatured(game.value().id, featured, std::move(audit));
+
+    Game changed = game.value();
+    changed.featured = featured;
+    co_return Result<Game>::success(std::move(changed));
 }
 
 drogon::Task<Result<Game>> CatalogService::visibleGame(Actor actor, std::string idOrSlug) const {
@@ -235,6 +336,11 @@ CatalogService::gameDetail(Actor actor, std::string idOrSlug, bool includeAndroi
         versionIds.push_back(version.id);
     }
     detail.builds = co_await builds_.listForVersions(std::move(versionIds));
+    if (!includeUnpublished) {
+        // What a publisher is about to put in a build's place is nobody else's business yet.
+        std::erase_if(detail.builds,
+                      [](const domain::Build& build) { return !build.replacesBuildId.empty(); });
+    }
     if (!includeAndroid) {
         std::erase_if(detail.builds, [](const domain::Build& build) {
             return build.platform == domain::BuildPlatform::Android;
@@ -271,6 +377,9 @@ CatalogService::publishedByActor(Actor actor, repositories::GameQuery query) con
     query = clamped(std::move(query));
     query.includeUnpublished = true;
     query.publisherUserId = actor.userId;
+    if (actor.token.has_value() && !actor.token->allGames) {
+        query.gameIds = actor.token->gameIds;
+    }
 
     co_return Result<repositories::GamePage>::success(co_await games_.search(std::move(query)));
 }
@@ -285,6 +394,15 @@ CatalogService::createVersion(Actor actor, std::string gameId, CreateVersionComm
     auto game = co_await editableGame(actor, gameId);
     if (!game.ok()) {
         co_return Result<domain::GameVersion>::failure(game.error());
+    }
+
+    if (!actor.allows(TokenScope::UploadBuilds)) {
+        co_return Result<domain::GameVersion>::failure(
+            domain::tokenScopeMissing(TokenScope::UploadBuilds));
+    }
+    if (command.publish && !actor.allows(TokenScope::PublishVersions)) {
+        co_return Result<domain::GameVersion>::failure(
+            domain::tokenScopeMissing(TokenScope::PublishVersions));
     }
 
     auto parsed = domain::parseSemver(command.semver);
@@ -305,6 +423,12 @@ CatalogService::createVersion(Actor actor, std::string gameId, CreateVersionComm
     version.stage = command.stage;
     version.releaseNotes = command.releaseNotes;
     version.publish = command.publish;
+    version.audit = domain::tokenAudit(actor,
+                                       actions::VERSION_CREATED,
+                                       entities::VERSION,
+                                       {{"gameId", version.gameId},
+                                        {"semver", version.version.text},
+                                        {"published", command.publish ? "true" : "false"}});
 
     co_return co_await versions_.create(std::move(version));
 }
@@ -339,6 +463,19 @@ CatalogService::updateVersion(Actor actor,
         co_return Result<domain::GameVersion>::success(*existing);
     }
 
+    // What players already see is changed with the scope that decides what players see.
+    const bool isPublished = !existing->publishedAt.empty();
+    if ((changes.published.has_value() || isPublished) &&
+        !actor.allows(TokenScope::PublishVersions)) {
+        co_return Result<domain::GameVersion>::failure(
+            domain::tokenScopeMissing(TokenScope::PublishVersions));
+    }
+    if (!isPublished && (changes.stage || changes.releaseNotes) &&
+        !actor.allows(TokenScope::UploadBuilds)) {
+        co_return Result<domain::GameVersion>::failure(
+            domain::tokenScopeMissing(TokenScope::UploadBuilds));
+    }
+
     if (changes.releaseNotes.has_value()) {
         if (auto check = checkLength(*changes.releaseNotes,
                                      domain::MAX_RELEASE_NOTES_LENGTH,
@@ -348,6 +485,14 @@ CatalogService::updateVersion(Actor actor,
             co_return Result<domain::GameVersion>::failure(check.error());
         }
     }
+
+    std::vector<domain::AuditField> recorded{{"gameId", game.value().id},
+                                             {"semver", existing->semver}};
+    if (changes.published.has_value()) {
+        recorded.emplace_back("published", *changes.published ? "true" : "false");
+    }
+    changes.audit =
+        domain::tokenAudit(actor, actions::VERSION_UPDATED, entities::VERSION, std::move(recorded));
 
     auto updated = co_await versions_.update(versionId, std::move(changes));
     if (!updated.has_value()) {
@@ -378,6 +523,17 @@ CatalogService::createBuild(Actor actor, std::string gameId, CreateBuildCommand 
         co_return Result<domain::Build>::failure(ErrorCode::NotFound, "no such version");
     }
 
+    if (!actor.allows(TokenScope::UploadBuilds)) {
+        co_return Result<domain::Build>::failure(
+            domain::tokenScopeMissing(TokenScope::UploadBuilds));
+    }
+    // A build under a published version is live the moment it is finished, so without this the
+    // upload scope would be a way to publish.
+    if (!version->publishedAt.empty() && !actor.allows(TokenScope::PublishVersions)) {
+        co_return Result<domain::Build>::failure(
+            domain::tokenScopeMissing(TokenScope::PublishVersions));
+    }
+
     // An APK covering several architectures is still one file and is published as arm64, which is
     // what every current phone runs. A second Android build per version would leave the client
     // choosing between two files with the same package.
@@ -402,6 +558,17 @@ CatalogService::createBuild(Actor actor, std::string gameId, CreateBuildCommand 
     build.platform = command.platform;
     build.architecture = command.architecture;
 
+    build.audit = domain::tokenAudit(actor,
+                                     actions::BUILD_CREATED,
+                                     entities::BUILD,
+                                     {{"gameId", game.value().id},
+                                      {"semver", version->semver},
+                                      {"platform", toString(build.platform)},
+                                      {"replacement", command.replace ? "true" : "false"}});
+
+    if (command.replace) {
+        co_return co_await builds_.createReplacement(std::move(build));
+    }
     co_return co_await builds_.create(std::move(build));
 }
 
@@ -420,7 +587,20 @@ drogon::Task<VoidResult> CatalogService::deleteBuild(Actor actor, std::string bu
         co_return VoidResult::failure(ErrorCode::Forbidden, NOT_YOURS);
     }
 
-    if (!co_await builds_.remove(buildId)) {
+    // An unfinished build is an upload, and whoever may start one may give it up.
+    const bool isUpload = ownership->status != domain::BuildStatus::Ready;
+    if (!actor.allows(TokenScope::Delete) &&
+        !(isUpload && actor.allows(TokenScope::UploadBuilds))) {
+        co_return VoidResult::failure(domain::tokenScopeMissing(TokenScope::Delete));
+    }
+
+    auto audit = domain::tokenAudit(actor,
+                                    actions::BUILD_DELETED,
+                                    entities::BUILD,
+                                    {{"gameId", ownership->gameId},
+                                     {"versionId", ownership->gameVersionId},
+                                     {"platform", toString(ownership->platform)}});
+    if (!co_await builds_.remove(buildId, std::move(audit))) {
         co_return VoidResult::failure(ErrorCode::NotFound, NO_SUCH_BUILD);
     }
     co_return VoidResult::success();
@@ -443,7 +623,14 @@ CatalogService::deleteVersion(Actor actor, std::string gameId, std::string versi
         co_return VoidResult::failure(ErrorCode::NotFound, NO_SUCH_VERSION);
     }
 
-    if (!co_await versions_.remove(versionId)) {
+    if (!actor.allows(TokenScope::Delete)) {
+        co_return VoidResult::failure(domain::tokenScopeMissing(TokenScope::Delete));
+    }
+    auto audit = domain::tokenAudit(actor,
+                                    actions::VERSION_DELETED,
+                                    entities::VERSION,
+                                    {{"gameId", game.value().id}, {"semver", version->semver}});
+    if (!co_await versions_.remove(versionId, std::move(audit))) {
         co_return VoidResult::failure(ErrorCode::NotFound, NO_SUCH_VERSION);
     }
     co_return VoidResult::success();
@@ -455,7 +642,13 @@ drogon::Task<VoidResult> CatalogService::deleteGame(Actor actor, std::string idO
         co_return VoidResult::failure(game.error());
     }
 
-    auto removed = co_await games_.remove(game.value().id);
+    if (!actor.allows(TokenScope::Delete)) {
+        co_return VoidResult::failure(domain::tokenScopeMissing(TokenScope::Delete));
+    }
+
+    auto audit = domain::tokenAudit(
+        actor, actions::GAME_DELETED, entities::GAME, {{"title", game.value().title}});
+    auto removed = co_await games_.remove(game.value().id, std::move(audit));
     // A game that was there a moment ago and is not now was deleted by somebody else holding
     // the same permission. The end state is what was asked for, but reporting it as missing is
     // the honest answer and matches every other delete on this surface.

@@ -107,6 +107,8 @@ class PgUserTokenRepository : public IUserTokenRepository {
 
     drogon::Task<void> invalidateAll(std::string userId, UserTokenPurpose purpose) const override;
 
+    drogon::Task<std::size_t> deleteExpired() const override;
+
   private:
     drogon::orm::DbClientPtr database_;
 };

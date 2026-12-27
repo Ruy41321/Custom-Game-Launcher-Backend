@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <drogon/HttpResponse.h>
+#include <drogon/utils/coroutine.h>
 #include <json/json.h>
 
 #include <atomic>
@@ -8,9 +9,11 @@
 #include <cstddef>
 #include <string>
 
+#include "app/AppContext.h"
 #include "domain/Role.h"
 #include "domain/Validation.h"
 #include "integration/AppHarness.h"
+#include "services/AuthService.h"
 
 namespace {
 
@@ -716,3 +719,40 @@ TEST(PasswordChangeEndpointTest, NeedsATokenLikeEveryOtherRouteOnTheAccount) {
 }
 
 } // namespace
+
+// ---------------------------------------------------------------------------
+// What the database forgets
+// ---------------------------------------------------------------------------
+
+TEST(AuthEndpointTest, TheSweepDeletesExpiredSessionsAndLinksAndNothingElse) {
+    const auto session = harness().createVerifiedSession(uniqueEmail());
+    const auto userId = session["user"]["id"].asString();
+    const auto count = [&userId](const std::string& table) {
+        return harness().database().scalarInt("SELECT count(*) FROM " + table +
+                                              " WHERE user_id = '" + userId + "'");
+    };
+    const auto sessions = count("refresh_tokens");
+    const auto links = count("user_tokens");
+    ASSERT_GT(sessions, 0);
+
+    // The second row points at the first, as a rotation does, so the delete has to get past it.
+    harness().database().exec(
+        "WITH old AS (INSERT INTO refresh_tokens "
+        "(user_id, family_id, token_hash, issued_at, expires_at, ip_address) VALUES ('" +
+        userId + "', gen_random_uuid(), 'sweep-a-" + userId +
+        "', now() - interval '31 days', now() - interval '1 day', '203.0.113.7') RETURNING id) "
+        "INSERT INTO refresh_tokens "
+        "(user_id, family_id, token_hash, issued_at, expires_at, replaced_by) SELECT '" +
+        userId + "', gen_random_uuid(), 'sweep-b-" + userId +
+        "', now() - interval '32 days', now() - interval '2 days', id FROM old");
+    harness().database().exec(
+        "INSERT INTO user_tokens (user_id, purpose, token_hash, created_at, expires_at) VALUES ('" +
+        userId + "', 'password_reset', 'sweep-" + userId +
+        "', now() - interval '2 days', now() - interval '1 day')");
+    ASSERT_EQ(count("refresh_tokens"), sessions + 2);
+
+    drogon::sync_wait(launcher::app::AppContext::instance().authService().sweepExpiredTokens());
+
+    EXPECT_EQ(count("refresh_tokens"), sessions);
+    EXPECT_EQ(count("user_tokens"), links);
+}

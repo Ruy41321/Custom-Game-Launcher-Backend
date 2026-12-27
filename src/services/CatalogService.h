@@ -26,6 +26,7 @@ struct CreateGameCommand {
     std::string releaseDate;
     domain::GameVisibility visibility{domain::GameVisibility::Draft};
     domain::GameCategory category{domain::GameCategory::Game};
+    std::vector<std::string> tags;
 };
 
 struct CreateVersionCommand {
@@ -40,6 +41,8 @@ struct CreateBuildCommand {
     std::string name;
     domain::BuildPlatform platform{domain::BuildPlatform::Windows};
     domain::BuildArchitecture architecture{domain::BuildArchitecture::X64};
+    /// Take the place of the finished build for this target, once this one is finished.
+    bool replace{false};
 };
 
 /// The catalog: publishing games and versions, Explore, and the server-side library.
@@ -61,6 +64,11 @@ class CatalogService {
 
     drogon::Task<common::Result<domain::Game>>
     updateGame(domain::Actor actor, std::string gameId, domain::GameUpdate changes) const;
+
+    /// Puts a game forward at the top of Explore, or takes it back. The operator's alone: a
+    /// publisher who could feature their own game would, and so would every other one.
+    drogon::Task<common::Result<domain::Game>>
+    setFeatured(domain::Actor actor, std::string idOrSlug, bool featured) const;
 
     /// Accepts either a uuid or a slug, so a catalog URL can be human-readable.
     ///

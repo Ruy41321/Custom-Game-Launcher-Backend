@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "common/Random.h"
+#include "domain/GameTag.h"
 #include "domain/Role.h"
 #include "domain/ValidationRules.h"
 #include "services/CatalogService.h"
@@ -166,6 +167,76 @@ TEST(CatalogServiceTest, RejectsAMalformedReleaseDate) {
 
     ASSERT_FALSE(created.ok());
     EXPECT_EQ(created.error().code, ErrorCode::InvalidInput);
+}
+
+// ---------------------------------------------------------------------------
+// Tags and featured games
+// ---------------------------------------------------------------------------
+
+TEST(CatalogServiceTest, KeepsTheChosenTagsInOrderAndOnlyOnce) {
+    CatalogFixture fixture;
+    auto command = newGame();
+    command.tags = {"rpg", "co-op", "rpg"};
+
+    const auto created = drogon::sync_wait(fixture.service.createGame(publisher(), command));
+
+    ASSERT_TRUE(created.ok()) << created.error().detail;
+    EXPECT_EQ(created.value().tags, (std::vector<std::string>{"rpg", "co-op"}));
+}
+
+TEST(CatalogServiceTest, RefusesAnUnknownTagAndMoreThanTen) {
+    CatalogFixture fixture;
+    const auto game = fixture.seedGame(GameVisibility::Public);
+
+    const auto retag = [&](std::vector<std::string> tags) {
+        launcher::domain::GameUpdate changes;
+        changes.tags = std::move(tags);
+        return drogon::sync_wait(fixture.service.updateGame(publisher(), game.id, changes));
+    };
+
+    const auto all = launcher::domain::gameTags();
+    std::vector<std::string> ten(all.begin(), all.begin() + 10);
+    EXPECT_TRUE(retag(ten).ok());
+
+    ten.emplace_back(all[10]);
+    EXPECT_EQ(retag(ten).error().code, ErrorCode::InvalidInput);
+    EXPECT_EQ(retag({"best-game-ever"}).error().code, ErrorCode::InvalidInput);
+    EXPECT_EQ(fixture.games.games[0].tags.size(), 10U) << "a refusal changes nothing";
+
+    EXPECT_TRUE(retag({}).ok()) << "an empty list clears them";
+    EXPECT_TRUE(fixture.games.games[0].tags.empty());
+}
+
+// The publisher owns everything else about a game, so this is the one that needs saying.
+TEST(CatalogServiceTest, OnlyAnOperatorFeaturesAGame) {
+    CatalogFixture fixture;
+    const auto game = fixture.seedGame(GameVisibility::Public);
+
+    const auto own = drogon::sync_wait(fixture.service.setFeatured(publisher(), game.id, true));
+    ASSERT_FALSE(own.ok());
+    EXPECT_EQ(own.error().code, ErrorCode::Forbidden);
+    EXPECT_FALSE(fixture.games.games[0].featured);
+
+    const auto chosen =
+        drogon::sync_wait(fixture.service.setFeatured(administrator(), game.id, true));
+    ASSERT_TRUE(chosen.ok()) << chosen.error().detail;
+    EXPECT_TRUE(chosen.value().featured);
+    ASSERT_EQ(fixture.games.audits.size(), 1U);
+    EXPECT_EQ(fixture.games.audits[0].action, "game.featured");
+}
+
+TEST(CatalogServiceTest, AGameNobodyCanSeeIsNotFeatured) {
+    CatalogFixture fixture;
+    const auto unlisted = fixture.seedGame(GameVisibility::Unlisted);
+    const auto draft = fixture.seedGame(GameVisibility::Draft);
+
+    EXPECT_EQ(drogon::sync_wait(fixture.service.setFeatured(administrator(), unlisted.id, true))
+                  .error()
+                  .code,
+              ErrorCode::Conflict);
+    EXPECT_EQ(drogon::sync_wait(fixture.service.setFeatured(player(), draft.id, true)).error().code,
+              ErrorCode::NotFound)
+        << "a refusal must not confirm that a draft exists";
 }
 
 // ---------------------------------------------------------------------------

@@ -260,18 +260,26 @@ VoidResult validateReleaseDate(std::string_view date) {
 }
 
 bool mayEditGame(const Game& game, const Actor& actor) {
-    return actor.owns(game.publisherUserId) || actor.managesAnyGame();
+    return actor.reaches(game.id) && (actor.owns(game.publisherUserId) || actor.managesAnyGame());
 }
 
 bool mayViewGame(const Game& game, const Actor& actor) {
+    // A developer token is for its owner's games. Outside them there is nothing, public or not.
+    if (actor.token.has_value()) {
+        return mayEditGame(game, actor);
+    }
     return game.visibility != GameVisibility::Draft || mayEditGame(game, actor);
 }
 
 bool mayPublishBuild(const BuildOwnership& ownership, const Actor& actor) {
-    return actor.owns(ownership.publisherUserId) || actor.managesAnyGame();
+    return actor.reaches(ownership.gameId) &&
+           (actor.owns(ownership.publisherUserId) || actor.managesAnyGame());
 }
 
 bool mayReadBuild(const BuildOwnership& ownership, const Actor& actor) {
+    if (actor.token.has_value()) {
+        return mayPublishBuild(ownership, actor);
+    }
     const bool public_ =
         ownership.visibility != GameVisibility::Draft && ownership.versionPublished;
     return public_ || mayPublishBuild(ownership, actor);

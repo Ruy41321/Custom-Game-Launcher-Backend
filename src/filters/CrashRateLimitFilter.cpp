@@ -4,6 +4,7 @@
 
 #include "app/AppContext.h"
 #include "app/HttpError.h"
+#include "common/ClientAddress.h"
 #include "common/Error.h"
 #include "common/Logging.h"
 #include "filters/AuthRateLimitFilter.h"
@@ -39,7 +40,8 @@ void CrashRateLimitFilter::doFilter(const drogon::HttpRequestPtr& request,
     }
 
     const auto retryAfter = limiter.retryAfter(client);
-    spdlog::warn("rate limited crash reports from client={}", common::escapeJson(client));
+    spdlog::warn("rate limited crash reports from client={}",
+                 common::escapeJson(common::maskedForLog(client)));
 
     auto response = app::makeErrorResponse(
         Error{ErrorCode::RateLimited, "too many crash reports; please wait and try again"},

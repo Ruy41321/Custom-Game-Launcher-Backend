@@ -13,6 +13,7 @@
 #include "repositories/IBlobRepository.h"
 #include "repositories/IBuildRepository.h"
 #include "repositories/ICrashReportRepository.h"
+#include "repositories/IDeveloperTokenRepository.h"
 #include "repositories/IDownloadRepository.h"
 #include "repositories/IGameRepository.h"
 #include "repositories/IGameVersionRepository.h"
@@ -32,6 +33,7 @@
 #include "services/AuthService.h"
 #include "services/CatalogService.h"
 #include "services/CrashReportService.h"
+#include "services/DeveloperTokenService.h"
 #include "services/DownloadService.h"
 #include "services/IMailSender.h"
 #include "services/LauncherReleaseService.h"
@@ -76,6 +78,8 @@ class AppContext {
     const services::AccountService& accountService() const;
 
     const services::ITokenService& tokenService() const;
+
+    const services::DeveloperTokenService& developerTokenService() const;
 
     const services::CatalogService& catalogService() const;
 
@@ -140,6 +144,7 @@ class AppContext {
     std::unique_ptr<repositories::IRoleRepository> roles_;
     std::unique_ptr<repositories::IRefreshTokenRepository> refreshTokens_;
     std::unique_ptr<repositories::IUserTokenRepository> userTokens_;
+    std::unique_ptr<repositories::IDeveloperTokenRepository> developerTokens_;
     std::unique_ptr<repositories::IGameRepository> games_;
     std::unique_ptr<repositories::IGameVersionRepository> gameVersions_;
     std::unique_ptr<repositories::IBuildRepository> builds_;
@@ -161,6 +166,7 @@ class AppContext {
     std::unique_ptr<services::ITokenService> tokenService_;
     std::unique_ptr<services::AuthService> authService_;
     std::unique_ptr<services::AccountService> accountService_;
+    std::unique_ptr<services::DeveloperTokenService> developerTokenService_;
     std::unique_ptr<services::CatalogService> catalogService_;
     std::unique_ptr<services::AdminUserService> adminUserService_;
     std::unique_ptr<services::AnalyticsService> analyticsService_;

@@ -175,6 +175,7 @@ server has and, more usefully, why each one works the way it does.
 |---|---|
 | [architecture.md](Documentation/architecture.md) | Layers, the composition root, config and logging |
 | [authentication.md](Documentation/authentication.md) | Argon2id, JWT, refresh rotation, rate limiting |
+| [developer-tokens.md](Documentation/developer-tokens.md) | Credentials for scripts and AI assistants: scopes, games, expiry |
 | [catalog.md](Documentation/catalog.md) | Games, versions, Explore, visibility and the library |
 | [builds-and-uploads.md](Documentation/builds-and-uploads.md) | Content-addressed blobs, resumable uploads, manifests, quota |
 | [downloads-and-deltas.md](Documentation/downloads-and-deltas.md) | Download plans, signed URLs, integrity verification |

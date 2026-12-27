@@ -795,4 +795,19 @@ TEST(AuthServicePasswordResetTest, RejectsAnUnknownToken) {
     EXPECT_EQ(result.error().code, ErrorCode::InvalidInput);
 }
 
+TEST(AuthServiceSweepTest, TakesWhatExpiredAndLeavesTheRest) {
+    AuthFixture fixture;
+    const auto user = fixture.seedActiveUser();
+    ASSERT_TRUE(drogon::sync_wait(fixture.service.login(user.email, VALID_PASSWORD, {})).ok());
+    ASSERT_TRUE(drogon::sync_wait(fixture.service.login(user.email, VALID_PASSWORD, {})).ok());
+    ASSERT_TRUE(drogon::sync_wait(fixture.service.requestPasswordReset(user.email)).ok());
+    fixture.refreshTokens.entries.front().record.expired = true;
+    fixture.userTokens.entries.front().expired = true;
+
+    EXPECT_EQ(drogon::sync_wait(fixture.service.sweepExpiredTokens()), 2U);
+
+    EXPECT_EQ(fixture.refreshTokens.entries.size(), 1U);
+    EXPECT_TRUE(fixture.userTokens.entries.empty());
+}
+
 } // namespace

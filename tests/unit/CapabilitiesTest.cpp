@@ -47,6 +47,16 @@ TEST(CapabilitiesTest, NamesThePlatformsABuildMayTarget) {
     EXPECT_EQ(platforms[3].asString(), "android");
 }
 
+// Both are offered only when they are announced: an older server has neither.
+TEST(CapabilitiesTest, AnnouncesDeveloperTokensAndReplacement) {
+    const auto json = capabilitiesDocument(AppConfig{});
+
+    EXPECT_TRUE(json["builds"]["replace"].asBool());
+    const auto& tokens = json["developerTokens"];
+    EXPECT_EQ(tokens["scopes"].size(), 10U);
+    EXPECT_GE(tokens["maxLifetimeDays"].asInt(), tokens["defaultLifetimeDays"].asInt());
+}
+
 // A client picking a format for an upload needs the list, not its length.
 TEST(CapabilitiesTest, NamesTheImageFormatsTheServerAccepts) {
     const auto json = capabilitiesDocument(AppConfig{});
@@ -101,6 +111,19 @@ TEST(CapabilitiesTest, ReportsTheGalleryAndAltTextLimits) {
               launcher::domain::MAX_SCREENSHOTS_PER_GAME);
     EXPECT_EQ(json["media"]["maxAltTextLength"].asInt64(),
               static_cast<Json::Int64>(launcher::domain::MAX_ALT_TEXT_LENGTH));
+}
+
+TEST(CapabilitiesTest, NamesTheTagsAPublisherMayChoose) {
+    const auto catalog = capabilitiesDocument(AppConfig{})["catalog"];
+
+    EXPECT_EQ(catalog["maxTagsPerGame"].asInt(), 10);
+    EXPECT_TRUE(catalog["featured"].asBool());
+    std::set<std::string> names;
+    for (const auto& tag : catalog["tags"]) {
+        names.insert(tag.asString());
+    }
+    EXPECT_EQ(names.size(), catalog["tags"].size()) << "a tag listed twice is a chip shown twice";
+    EXPECT_TRUE(names.contains("rpg"));
 }
 
 TEST(CapabilitiesTest, ReportsThePagingCeilingsTheCatalogClamps) {

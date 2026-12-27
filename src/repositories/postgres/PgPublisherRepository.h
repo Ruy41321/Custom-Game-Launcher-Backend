@@ -15,10 +15,14 @@ class PgPublisherRepository : public IPublisherRepository {
     drogon::Task<std::optional<domain::PublisherProfile>>
     findById(std::string userId) const override;
 
-    drogon::Task<bool> setBio(std::string userId, std::string bio) const override;
+    drogon::Task<bool> setBio(std::string userId,
+                              std::string bio,
+                              std::optional<domain::NewAuditEntry> audit) const override;
 
-    drogon::Task<std::optional<std::string>> setAvatar(std::string userId,
-                                                       std::string storageKey) const override;
+    drogon::Task<std::optional<std::string>>
+    setAvatar(std::string userId,
+              std::string storageKey,
+              std::optional<domain::NewAuditEntry> audit) const override;
 
     drogon::Task<std::optional<std::string>> clear(std::string userId,
                                                    domain::NewAuditEntry audit) const override;

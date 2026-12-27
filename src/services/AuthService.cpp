@@ -384,4 +384,13 @@ drogon::Task<AuthTokens> AuthService::issueSession(domain::User user,
     co_return tokens;
 }
 
+drogon::Task<std::size_t> AuthService::sweepExpiredTokens() const {
+    const auto sessions = co_await refreshTokens_.deleteExpired();
+    const auto links = co_await userTokens_.deleteExpired();
+    if (sessions + links > 0) {
+        spdlog::info("token sweep removed {} expired sessions and {} links", sessions, links);
+    }
+    co_return sessions + links;
+}
+
 } // namespace launcher::services

@@ -5,6 +5,13 @@ name: custom-game-launcher
 # In production a TLS-terminating reverse proxy sits in front of `api` and `fileserver`;
 # the launcher client never speaks plain HTTP.
 
+# Docker keeps a container's output for as long as the container lives unless it is told not to.
+x-logging: &bounded-logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:17-alpine
@@ -22,6 +29,7 @@ services:
       timeout: 5s
       retries: 20
     restart: unless-stopped
+    logging: *bounded-logs
 
   api:
     build:
@@ -84,6 +92,7 @@ services:
       # server refuses to start on them by name: a deployment that forgets its .env fails
       # loudly instead of signing every token with a secret this repository publishes.
       JWT_SECRET: ${JWT_SECRET:-dev-insecure-jwt-secret-do-not-deploy}
+      TOKEN_SWEEP_INTERVAL: ${TOKEN_SWEEP_INTERVAL:-3600}
       DEFAULT_UPLOAD_QUOTA_BYTES: ${DEFAULT_UPLOAD_QUOTA_BYTES:-5368709120}
       FULL_DOWNLOAD_THRESHOLD: ${FULL_DOWNLOAD_THRESHOLD:-0.7}
 
@@ -132,6 +141,7 @@ services:
       - launcher-data:/data/launcher
       - api-logs:/var/log/launcher
     restart: unless-stopped
+    logging: *bounded-logs
 
   fileserver:
     build:
@@ -145,6 +155,7 @@ services:
       - media-data:/data/media:ro
       - launcher-data:/data/launcher:ro
     restart: unless-stopped
+    logging: *bounded-logs
 
 volumes:
   db-data:

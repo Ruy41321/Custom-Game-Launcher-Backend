@@ -9,6 +9,7 @@
 #include "common/Result.h"
 #include "domain/Actor.h"
 #include "domain/AndroidBuild.h"
+#include "domain/AuditEntry.h"
 #include "domain/Media.h"
 #include "domain/Semver.h"
 
@@ -82,6 +83,10 @@ struct Game {
     /// What this game can be installed on: the platforms of its finished builds under a
     /// published version. Lets a list say "PC only" without asking for every game's detail.
     std::vector<BuildPlatform> platforms;
+    /// From the fixed list in GameTag.h, in the publisher's order.
+    std::vector<std::string> tags;
+    /// Put forward by the operator. Never the publisher's to set.
+    bool featured{false};
 };
 
 struct NewGame {
@@ -93,6 +98,11 @@ struct NewGame {
     std::string releaseDate;
     GameVisibility visibility{GameVisibility::Draft};
     GameCategory category{GameCategory::Game};
+    std::vector<std::string> tags;
+    /// The developer token to add this game to, for one limited to a list of games. Without it
+    /// the token could create a game and not touch it afterwards.
+    std::string grantToTokenId;
+    std::optional<NewAuditEntry> audit;
 };
 
 /// A partial update. An absent field is left untouched; this is what lets the API expose
@@ -104,9 +114,12 @@ struct GameUpdate {
     std::optional<std::string> releaseDate; ///< empty string clears the date
     std::optional<GameVisibility> visibility;
     std::optional<GameCategory> category;
+    std::optional<std::vector<std::string>> tags; ///< replaces the whole list
+    std::optional<NewAuditEntry> audit;           ///< not a field of the game
 
     bool empty() const {
-        return !title && !summary && !description && !releaseDate && !visibility && !category;
+        return !title && !summary && !description && !releaseDate && !visibility && !category &&
+               !tags;
     }
 };
 
@@ -140,6 +153,7 @@ struct NewGameVersion {
     BuildStage stage{BuildStage::Release};
     std::string releaseNotes;
     bool publish{false};
+    std::optional<NewAuditEntry> audit;
 };
 
 /// A partial update to a version, the same shape `GameUpdate` has for a game: an absent field
@@ -156,6 +170,7 @@ struct GameVersionUpdate {
     std::optional<BuildStage> stage;
     std::optional<std::string> releaseNotes;
     std::optional<bool> published;
+    std::optional<NewAuditEntry> audit; ///< not a field of the version
 
     bool empty() const { return !stage && !releaseNotes && !published; }
 };
@@ -178,6 +193,8 @@ struct Build {
     std::string readyAt;
     /// Present on a finished Android build and on nothing else.
     std::optional<AndroidPackage> android;
+    /// On an unfinished build that will take another one's place: that one's id.
+    std::string replacesBuildId;
 };
 
 struct NewBuild {
@@ -185,6 +202,7 @@ struct NewBuild {
     std::string name;
     BuildPlatform platform{BuildPlatform::Windows};
     BuildArchitecture architecture{BuildArchitecture::X64};
+    std::optional<NewAuditEntry> audit;
 };
 
 /// Everything an authorization check needs about a build, resolved in one query so services
@@ -205,6 +223,8 @@ struct BuildOwnership {
     /// released yet, and without this the check could only ask about the game. The default is
     /// the closed one, so a query that forgets to select it refuses rather than admits.
     bool versionPublished{false};
+    /// Set while this build is an unfinished replacement for another.
+    std::string replacesBuildId;
 };
 
 /// May act on a build as its publisher: its owner, or an operator who manages any game.

@@ -29,4 +29,10 @@ std::string resolveClientAddress(std::string peer,
                                  std::string_view forwardedFor,
                                  const std::vector<std::string>& trustedProxies);
 
+/// The form of an address that may be written to a log: the network, without the part that
+/// says which machine on it. `203.0.113.7` becomes `203.0.113.0`, and an IPv6 address keeps its
+/// first 48 bits. A log has no retention an operator can promise, so it is not given what
+/// would need one, and a network is still enough to see where an attack comes from.
+std::string maskedForLog(std::string_view address);
+
 } // namespace launcher::common

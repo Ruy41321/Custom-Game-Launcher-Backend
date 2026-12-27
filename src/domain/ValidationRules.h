@@ -74,4 +74,11 @@ inline constexpr const char* ALT_TEXT_INVALID = "alt_text_invalid";
 inline constexpr const char* BIO_TOO_LONG = "bio_too_long";
 inline constexpr const char* BIO_INVALID = "bio_invalid";
 
+// Developer tokens. The last two are refusals and not mistakes in a form, and are named all the
+// same: "this token may not" has one thing to do about it, and the scope is what to ask for.
+inline constexpr const char* TOKEN_NAME_REQUIRED = "token_name_required";
+inline constexpr const char* TOKEN_NAME_TOO_LONG = "token_name_too_long";
+inline constexpr const char* TOKEN_SCOPE_MISSING = "token_scope_missing";
+inline constexpr const char* TOKEN_NOT_ACCEPTED = "token_not_accepted";
+
 } // namespace launcher::domain::rules

@@ -478,4 +478,33 @@ TEST(DownloadEndpointTest, RefusesAnInstallReportThatIsNotHashes) {
     EXPECT_EQ(response->statusCode(), drogon::k422UnprocessableEntity) << response->body();
 }
 
+TEST(DownloadEndpointTest, PopularCountsPeopleAndNeitherUpdatesNorThePublisher) {
+    LAUNCHER_REQUIRE_DATABASE();
+    auto quiet = newPublisher("Wombat quiet");
+    auto updated = newPublisher("Wombat updated");
+    auto loved = newPublisher("Wombat loved");
+    const auto quietBuild = publish(quiet, {{"game.exe", "wombat quiet"}});
+    const auto updatedBuild = publish(updated, {{"game.exe", "wombat updated"}});
+    const auto lovedBuild = publish(loved, {{"game.exe", "wombat loved"}});
+
+    const auto download = [](const std::string& buildId, const std::string& token) {
+        EXPECT_EQ(harness().post("/api/v1/builds/" + buildId + "/download", token)->statusCode(),
+                  drogon::k200OK);
+    };
+    const auto one = tokenOf(harness().createVerifiedSession(uniqueEmail("one")));
+    const auto two = tokenOf(harness().createVerifiedSession(uniqueEmail("two")));
+    for (int again = 0; again < 4; ++again) {
+        download(updatedBuild, one);
+        download(quietBuild, quiet.token());
+    }
+    download(lovedBuild, one);
+    download(lovedBuild, two);
+
+    const auto body = bodyOf(harness().get("/api/v1/games?search=Wombat&sort=popular", one));
+    ASSERT_EQ(body["items"].size(), 3U);
+    EXPECT_EQ(body["items"][0]["id"].asString(), loved.gameId);
+    EXPECT_EQ(body["items"][1]["id"].asString(), updated.gameId);
+    EXPECT_EQ(body["items"][2]["id"].asString(), quiet.gameId);
+}
+
 } // namespace
