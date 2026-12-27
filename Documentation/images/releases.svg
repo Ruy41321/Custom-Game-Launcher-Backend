@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 250" width="1000" height="250" role="img">
+<title>The server checks launcher releases but cannot sign them</title>
+<style>text{font-family:"Segoe UI",Helvetica,Arial,sans-serif}.m{font-family:Consolas,Menlo,"DejaVu Sans Mono",monospace}</style>
+<defs><marker id="ab5aab8" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b5aab8"/></marker><marker id="aa48bff" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a48bff"/></marker><marker id="a55d6a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#55d6a3"/></marker><marker id="aff8f80" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff8f80"/></marker><marker id="affc861" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffc861"/></marker></defs>
+<rect width="1000" height="250" rx="16" fill="#151216"/>
+<text x="30" y="44" font-size="18" fill="#f4f0f3" font-weight="700" text-anchor="start">The server can check a launcher update, not make one</text>
+<rect x="30" y="76" width="220" height="70" rx="10" fill="#231e25" stroke="#a48bff" stroke-width="1.5"/>
+<text x="140.0" y="106.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Your PC</text>
+<text x="140.0" y="126.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">signs with the private key</text>
+<rect x="390" y="76" width="220" height="70" rx="10" fill="#231e25" stroke="#4a414e" stroke-width="1.5"/>
+<text x="500.0" y="106.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Server</text>
+<text x="500.0" y="126.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">has only the public key</text>
+<rect x="750" y="76" width="220" height="70" rx="10" fill="#231e25" stroke="#55d6a3" stroke-width="1.5"/>
+<text x="860.0" y="106.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Launcher</text>
+<text x="860.0" y="126.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">checks the signature again</text>
+<path d="M250,111 L386,111" fill="none" stroke="#a48bff" stroke-width="2" marker-end="url(#aa48bff)"/>
+<path d="M610,111 L746,111" fill="none" stroke="#55d6a3" stroke-width="2" marker-end="url(#a55d6a3)"/>
+<rect x="390" y="176" width="580" height="50" rx="10" fill="#231e25" stroke="#ff8f80" stroke-width="1.5"/>
+<text x="680.0" y="206.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Server broken into? Updates can be stopped, never replaced with others</text>
+<path d="M500,146 L500,172" fill="none" stroke="#ff8f80" stroke-width="2" marker-end="url(#aff8f80)"/>
+</svg>

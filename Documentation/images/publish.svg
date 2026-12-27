@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 300" width="1000" height="300" role="img">
+<title>Publishing uploads only the files the server does not have</title>
+<style>text{font-family:"Segoe UI",Helvetica,Arial,sans-serif}.m{font-family:Consolas,Menlo,"DejaVu Sans Mono",monospace}</style>
+<defs><marker id="ab5aab8" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b5aab8"/></marker><marker id="aa48bff" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a48bff"/></marker><marker id="a55d6a3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#55d6a3"/></marker><marker id="aff8f80" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff8f80"/></marker><marker id="affc861" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffc861"/></marker></defs>
+<rect width="1000" height="300" rx="16" fill="#151216"/>
+<text x="30" y="44" font-size="18" fill="#f4f0f3" font-weight="700" text-anchor="start">Publishing asks first, then sends only what is missing</text>
+<rect x="30" y="76" width="164" height="66" rx="10" fill="#231e25" stroke="#4a414e" stroke-width="1.5"/>
+<text x="112.0" y="104.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Describe</text>
+<text x="112.0" y="124.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">paths, sizes, hashes</text>
+<path d="M194,109 L220,109" fill="none" stroke="#b5aab8" stroke-width="2" marker-end="url(#ab5aab8)"/>
+<rect x="224" y="76" width="164" height="66" rx="10" fill="#231e25" stroke="#4a414e" stroke-width="1.5"/>
+<text x="306.0" y="104.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Ask</text>
+<text x="306.0" y="124.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">which are missing?</text>
+<path d="M388,109 L414,109" fill="none" stroke="#b5aab8" stroke-width="2" marker-end="url(#ab5aab8)"/>
+<rect x="418" y="76" width="164" height="66" rx="10" fill="#231e25" stroke="#a48bff" stroke-width="1.5"/>
+<text x="500.0" y="104.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Send</text>
+<text x="500.0" y="124.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">resumable chunks</text>
+<path d="M582,109 L608,109" fill="none" stroke="#a48bff" stroke-width="2" marker-end="url(#aa48bff)"/>
+<rect x="612" y="76" width="164" height="66" rx="10" fill="#231e25" stroke="#a48bff" stroke-width="1.5"/>
+<text x="694.0" y="104.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Check</text>
+<text x="694.0" y="124.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">hash must match</text>
+<path d="M776,109 L802,109" fill="none" stroke="#55d6a3" stroke-width="2" marker-end="url(#a55d6a3)"/>
+<rect x="806" y="76" width="164" height="66" rx="10" fill="#231e25" stroke="#55d6a3" stroke-width="1.5"/>
+<text x="888.0" y="104.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Ready</text>
+<text x="888.0" y="124.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">manifest closes the build</text>
+<rect x="224" y="196" width="164" height="58" rx="10" fill="#231e25" stroke="#55d6a3" stroke-width="1.5"/>
+<text x="306.0" y="220.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Already there</text>
+<text x="306.0" y="240.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">never sent again</text>
+<path d="M306,142 L306,192" fill="none" stroke="#55d6a3" stroke-width="2" marker-end="url(#a55d6a3)"/>
+<rect x="612" y="196" width="164" height="58" rx="10" fill="#231e25" stroke="#ff8f80" stroke-width="1.5"/>
+<text x="694.0" y="220.0" font-size="15" fill="#f4f0f3" font-weight="600" text-anchor="middle">Wrong hash</text>
+<text x="694.0" y="240.0" font-size="13" fill="#b5aab8" font-weight="400" text-anchor="middle">discarded, not stored</text>
+<path d="M694,142 L694,192" fill="none" stroke="#ff8f80" stroke-width="2" marker-end="url(#aff8f80)"/>
+<text x="30" y="220" font-size="14" fill="#b5aab8" font-weight="400" text-anchor="start">One file changed:</text>
+<text x="30" y="242" font-size="14" fill="#b5aab8" font-weight="400" text-anchor="start">one file uploaded.</text>
+<text x="806" y="220" font-size="14" fill="#b5aab8" font-weight="400" text-anchor="start">Quota counts only</text>
+<text x="806" y="242" font-size="14" fill="#b5aab8" font-weight="400" text-anchor="start">bytes that are new.</text>
+</svg>
